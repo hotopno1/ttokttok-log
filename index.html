@@ -106,6 +106,7 @@ table.log .cell.on{outline:2px solid var(--teal);outline-offset:-2px;background:
 .chip.sm{min-height:36px;padding:0 12px;font-size:14px}
 .pop{position:fixed;z-index:60;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 32px rgba(0,0,0,.16);padding:14px}
 .pop.sx{width:560px;max-width:calc(100vw - 24px);overflow:auto}
+.redmark{display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;background:#D9534F;color:#fff;font-size:12px;font-weight:700;vertical-align:middle}
 /* 들어오고 나간 기록 */
 table.stocklog tr.clk{cursor:pointer}
 table.stocklog tr.clk:hover td{background:#F2FAF8}
@@ -395,11 +396,15 @@ const todayVisits = () => { const d = ymd(now()); return S.visits.filter((v) => 
 const queue = () => todayVisits().filter((v) => v.status === 'wait' || v.status === 'called').sort((a, b) => a.at - b.at);
 const careList = (sym) => uniq([...(DEFAULT_CARE[sym] || []), ...(S.careCustom[sym] || [])]);
 const drugTotal = (d) => sum(d.lots.map((l) => l.qty));
+// 재고 부족: 남은 양이 설정한 수 이하이면 (설정 '끄기'면 알리지 않아요)
+const lowQty = () => { const v = S.settings.lowQty; return v === undefined ? 1 : Number(v); };
+const isLow = (d) => lowQty() >= 0 && drugTotal(d) <= lowQty();
+const isNearExp = (l) => !!l.exp && daysLeft(l.exp) <= Number(S.settings.warnDays || 60);
 function drugAlerts() {
   const out = [];
   S.drugs.forEach((d) => {
     const tot = drugTotal(d);
-    if (d.min > 0 && tot < d.min) out.push({ kind: 'low', drug: d, text: `${d.name} ${tot}${d.unit} 남음 (최소 ${d.min}${d.unit})` });
+    if (isLow(d)) out.push({ kind: 'low', drug: d, text: `${d.name} ${tot}${d.unit} 남음` });
     d.lots.forEach((l) => { if (!l.exp) return; const dl = daysLeft(l.exp); if (dl <= Number(S.settings.warnDays || 60)) out.push({ kind: dl < 0 ? 'expired' : 'exp', drug: d, lot: l, dl, text: `${d.name} ${l.qty}${d.unit} · ${l.buy ? kbuy(l.buy) + ' 구입 · ' : ''}${kexp(l.exp)}까지 · ${dl < 0 ? '기한 지남' : dl + '일 남음'}` }); });
   });
   return out;
@@ -1013,8 +1018,8 @@ function vDrugs() {
   const intakeXls = () => `<label class="btn ghost" style="border-style:dashed;min-height:80px;flex-direction:column;cursor:pointer">품의서 엑셀 파일 고르기<span class="xs muted" style="font-weight:400">품명·규격·수량을 읽어 아래에 미리 보여 줘요</span><input id="purFile" type="file" accept=".xlsx,.xls,.csv" data-act-change="purFile" style="display:none"></label><div class="xs muted" style="line-height:1.5">학교마다 서식이 달라서, 처음 한 번만 '품명'과 '수량'이 어느 열인지 골라 주면 다음부터 기억해요.</div>${T.pur ? `<div class="note t small"><b>${esc(T.pur.file)}</b> · ${T.pur.rows.length}줄 읽음</div>` : ''}`;
   return topbar('drugs') + `<main class="wrap" style="max-width:1400px"><div class="stack">
   <div class="between" style="align-items:flex-end"><div><h1 style="font-size:26px;font-weight:900">약품 입고와 재고</h1><div class="small muted">표에서 단위·구입일·수량·유통기한을 바로 고치고 <b>수정</b>을 누르면 저장돼요. 다 쓰거나 버린 묶음은 수량을 0으로 고쳐요. 약의 증상 계통은 설정 → 증상에 맞는 처치·약에서 정해요.</div></div>
-  <label class="row small" style="gap:6px"><span class="muted">유통기한 알림</span><select id="warnSel" data-act-change="setWarn">${[30, 60, 90].map((d) => `<option value="${d}" ${Number(S.settings.warnDays) === d ? 'selected' : ''}>${d}일 전</option>`).join('')}</select></label></div>
-  ${al.length ? `<div class="row" style="align-items:stretch">${al.map((a) => `<div class="note ${a.kind === 'low' ? 'or' : 'y'}" style="flex:1 1 280px"><div class="xs b">${a.kind === 'low' ? '재고 부족' : a.kind === 'expired' ? '유통기한 지남' : '유통기한 임박'}</div><div class="b" style="color:var(--ink)">${esc(a.text)}</div></div>`).join('')}</div>` : '<div class="note t small">유통기한이 다가오거나 모자란 약이 없어요</div>'}
+  <div class="stack" style="gap:6px;align-items:flex-end"><label class="row small" style="gap:6px"><span class="muted">유통기한 알림</span><select id="warnSel" data-act-change="setWarn" style="width:130px">${[30, 60, 90, 180].map((d) => `<option value="${d}" ${Number(S.settings.warnDays) === d ? 'selected' : ''}>${d}일 전</option>`).join('')}</select></label>
+  <label class="row small" style="gap:6px"><span class="muted">재고 부족 알림</span><select id="lowSel" data-act-change="setLow" style="width:130px">${[[-1, '끄기'], [0, '0개 (다 떨어지면)'], [1, '1개 이하'], [2, '2개 이하'], [3, '3개 이하'], [5, '5개 이하']].map(([v, t]) => `<option value="${v}" ${lowQty() === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div></div>
   <div class="cols">
     <section class="card stack" style="flex:1 1 340px;min-width:0"><h2 style="font-size:18px">약이 들어왔어요 (입고)</h2>
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px"><button class="chip ${T.intake === 'one' ? 'on' : ''}" data-act="intakeMode" data-arg="one">하나씩 입력</button><button class="chip ${T.intake === 'xls' ? 'on' : ''}" data-act="intakeMode" data-arg="xls">품의서 엑셀로</button></div>
@@ -1024,13 +1029,13 @@ function vDrugs() {
       ${T.newDrug ? drugEditForm(T.newDrug, true) : ''}
       <div class="scroll"><table class="t drugtab" style="min-width:820px"><thead><tr><th style="width:24%">약 이름</th><th style="width:130px">남은 양 · 단위</th><th style="width:170px">구입일</th><th style="width:130px">수량</th><th>유통기한</th><th style="width:80px"></th></tr></thead><tbody>
       ${S.drugs.map((d) => {
-        const tot = drugTotal(d); const low = d.min > 0 && tot < d.min;
+        const tot = drugTotal(d); const low = isLow(d);
         const lots = [...d.lots].sort((a, b) => (a.buy || '').localeCompare(b.buy || '') || a.exp.localeCompare(b.exp));
         if (T.editDrug === d.id) return `<tr><td colspan="6">${drugEditForm(T._draft, false)}</td></tr>`;
         const n = Math.max(1, lots.length);
-        const lotCells = (l) => l ? `<td><input type="date" value="${esc(l.buy || '')}" data-dd="${d.id}|${l.id}|buy" aria-label="구입일"></td><td style="white-space:nowrap"><input type="number" min="0" value="${l.qty}" data-dd="${d.id}|${l.id}|qty" aria-label="수량" style="width:70px;text-align:right"> <span class="lotunit">${esc(d.unit)}</span></td><td><input type="month" value="${esc((l.exp || '').slice(0, 7))}" data-dd="${d.id}|${l.id}|exp" aria-label="유통기한"></td>` : '<td colspan="3" class="muted small">재고 없음</td>';
+        const lotCells = (l) => l ? `<td><input type="date" value="${esc(l.buy || '')}" data-dd="${d.id}|${l.id}|buy" aria-label="구입일"></td><td style="white-space:nowrap"><input type="number" min="0" value="${l.qty}" data-dd="${d.id}|${l.id}|qty" aria-label="수량" style="width:70px;text-align:right"> <span class="lotunit">${esc(d.unit)}</span></td><td style="white-space:nowrap"><input type="month" value="${esc((l.exp || '').slice(0, 7))}" data-dd="${d.id}|${l.id}|exp" aria-label="유통기한">${isNearExp(l) ? ` <span class="redmark" data-tip="${daysLeft(l.exp) < 0 ? '유통기한이 지났어요' : daysLeft(l.exp) + '일 남았어요'}">확인</span>` : ''}</td>` : '<td colspan="3" class="muted small">재고 없음</td>';
         const first = `<tr data-drow="${d.id}" class="dfirst"><td rowspan="${n}"><b>${esc(d.name)}</b>${d.kind ? `<br><span class="xs muted">${esc(d.kind)}</span>` : ''}</td>
-          <td rowspan="${n}" style="white-space:nowrap"><b style="font-size:20px;color:${low ? 'var(--or-d)' : 'var(--ink)'}">${tot}</b><select class="unitsel" aria-label="${esc(d.name)} 단위" data-dd="${d.id}||unit">${uniq([...UNITS, d.unit || '박스']).map((u) => `<option ${d.unit === u ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select></td>
+          <td rowspan="${n}" style="white-space:nowrap"><b style="font-size:20px;color:${low ? '#D9534F' : 'var(--ink)'}">${tot}</b><select class="unitsel" aria-label="${esc(d.name)} 단위" data-dd="${d.id}||unit">${uniq([...UNITS, d.unit || '박스']).map((u) => `<option ${d.unit === u ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select>${low ? ' <span class="redmark" data-tip="남은 양이 재고 부족 알림 기준 이하예요">부족</span>' : ''}</td>
           ${lotCells(lots[0])}
           <td rowspan="${n}" style="text-align:right"><button class="btn sm" data-act="drugRowSave" data-arg="${d.id}" disabled>수정</button></td></tr>`;
         return first + lots.slice(1).map((l) => `<tr data-drow="${d.id}">${lotCells(l)}</tr>`).join('');
@@ -1608,6 +1613,7 @@ const CH = {
   printDate: (el) => { T.printDate = el.value || ymd(now()); render(); },
   symCat: (el) => { S.symCat[el.dataset.arg] = el.value; save(); },
   spSet: (el) => { const k = el.dataset.arg; T.sp[k] = el.value; if (k === 'grade') { T.sp.cls = ''; T.sp.sid = ''; } if (k === 'cls') T.sp.sid = ''; render(); },
+  setLow: (el) => { S.settings.lowQty = Number(el.value); save(); render(); },
   dUnit: (el) => { (T.newDrug || T._draft).unit = el.value; },
   lotQty: (el) => { const [did, lid] = el.dataset.arg.split('|'); const d = S.drugs.find((x) => x.id === did); const l = d && d.lots.find((x) => x.id === lid); if (!l) return; const q = Math.max(0, parseInt(el.value, 10) || 0); const diff = q - l.qty; if (!diff) return; l.qty = q; S.stockLog.unshift({ at: now(), did: d.id, name: d.name, delta: diff, qtyText: Math.abs(diff) + d.unit, note: `수량 고침 · ${kbuy(l.buy)} 구입 묶음` }); if (!q) d.lots = d.lots.filter((x) => x.id !== lid); save(); render(); },
   lotExp: (el) => { const [did, lid] = el.dataset.arg.split('|'); const d = S.drugs.find((x) => x.id === did); const l = d && d.lots.find((x) => x.id === lid); if (!l || !el.value) return; l.exp = monthEnd(el.value); save(); render(); },
