@@ -217,6 +217,7 @@ const VERSION = '0.7.2';
 const CREDITS = ['음악적체육인'];
 const creditText = () => '만든 사람 ' + CREDITS.join(' · ');
 // 둘러보기 모드: 비밀번호를 만들기 전에 화면·기능을 시험해요. 클라우드에 올리지 않고 이 기기에만 따로 저장해요
+(() => { try { const q = new URLSearchParams(location.search); if (q.has('demo')) { localStorage.setItem('knock.demo', '1'); localStorage.setItem('knock.demo.auto', '1'); history.replaceState(null, '', location.pathname + (location.hash || '#teacher')); } } catch (e) {} })();
 const DEMO = (() => { try { return localStorage.getItem('knock.demo') === '1'; } catch (e) { return false; } })();
 const KEY = DEMO ? 'knock.demo.v1' : 'knock.v1';
 
@@ -536,7 +537,7 @@ function vSetup() {
   return `<div class="wrap" style="max-width:640px"><div class="card stack" style="margin-top:40px">
   <div class="row">${SYMBOL(56)}<div><h1 style="font-size:30px;font-weight:900">똑똑!</h1><div class="muted b">Knock-Knock · 보건실 접수 도우미</div></div></div>
   <p class="muted" style="margin:0;line-height:1.6">학교 이름을 넣고 시작해요. 처음이면 '예시 자료로 둘러보기'로 학생 명단과 지난 기록이 들어간 상태를 먼저 살펴볼 수 있어요.</p>
-  <label class="f">학교 이름<input id="setupName" type="text" placeholder="예: 햇살초등학교"></label>
+  <label class="f">학교 이름<input id="setupName" type="text" placeholder="예: 햇살중학교"></label>
   <div class="row"><button class="btn big" data-act="setupStart">빈 상태로 시작</button><button class="btn big ghost" data-act="setupSample">예시 자료로 둘러보기</button></div>
   <div class="note g small">기록은 보건실 비밀번호로 암호화되어 클라우드(파이어베이스)에 저장돼요. 같은 구글 계정으로 로그인한 태블릿·PC가 같은 기록을 함께 봐요.</div>
   </div></div>`;
@@ -991,7 +992,7 @@ function vHistory() {
   const qtxt = (T.histQ || '').trim();
   let body;
   if (!st) {
-    body = `<div class="card stack"><h1 style="font-size:24px;font-weight:900">학생별 기록</h1><label class="f">학생 찾기<input id="histQ" type="text" placeholder="이름 또는 6-2-14" value="${esc(qtxt)}" data-hist-q="1"></label>
+    body = `<div class="card stack"><h1 style="font-size:24px;font-weight:900">학생별 기록</h1><label class="f">학생 찾기<input id="histQ" type="text" placeholder="이름 또는 2-3-14" value="${esc(qtxt)}" data-hist-q="1"></label>
     <div id="histFound">${histFound(qtxt)}</div></div>`;
   } else {
     const all = linkedVisits(st); const years = uniq(all.map((x) => x.year)).sort((a, b) => b - a);
@@ -1371,14 +1372,14 @@ function deduct(d, qty, note) {
 function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function sampleData(name) {
   const R = mulberry(20261123); const pick = (a) => a[Math.floor(R() * a.length)];
-  const s = blankState(); s.school.name = name || '햇살초등학교';
+  const s = blankState(); s.school.name = name || '햇살중학교';
   const sur = ['김', '이', '박', '최', '정', '강', '조', '윤', '장', '임', '한', '오', '서', '신', '권', '황', '안', '송', '류', '홍'];
   const giv = ['서준', '하윤', '도윤', '지우', '시우', '서아', '하준', '지안', '은우', '수아', '예준', '하은', '지호', '하늘', '유나', '도현', '지유', '시윤', '건우', '채원', '민재', '소율', '태윤', '다인', '주원', '서연', '우진', '나은', '지민', '윤서'];
-  for (let g = 1; g <= 6; g++) for (let c = 1; c <= 2; c++) for (let n = 1; n <= 18; n++) {
+  for (let g = 1; g <= 3; g++) for (let c = 1; c <= 4; c++) for (let n = 1; n <= 24; n++) {
     const nm = pick(sur) + pick(giv);
     s.roster.push({ id: uid() + n, grade: g, cls: c, num: n, name: nm, note: '', prev: [] });
   }
-  s.schedule = { 1: { 3: '3학년 2반 교실', 4: '5학년 1반 교실' }, 2: { 2: '6학년 1반 교실', 5: '4학년 1반 교실' }, 3: { 1: '4학년 2반 교실', 4: '3학년 1반 교실' }, 4: { 3: '6학년 2반 교실' }, 5: { 2: '5학년 2반 교실' } };
+  s.schedule = { 1: { 3: '3학년 2반 교실', 4: '1학년 1반 교실' }, 2: { 2: '2학년 3반 교실', 5: '1학년 4반 교실' }, 3: { 1: '2학년 2반 교실', 4: '3학년 1반 교실' }, 4: { 3: '1학년 2반 교실' }, 5: { 2: '2학년 4반 교실' } };
   const t0 = now(); const day = 86400000; const d0 = (n) => ymd(t0 + n * day);
   const lots = { acet: [[d0(55), 18, '약장 2칸'], [d0(280), 30, '약장 2칸']], ibu: [[d0(130), 2, '약 냉장고']], keto: [[d0(430), 35, '처치대 서랍']], gel: [[d0(27), 1, '']], antacid: [[d0(190), 20, '약장 3칸']], digest: [[d0(340), 30, '약장 3칸']], oint: [[d0(220), 4, '처치대 서랍']], povi: [[d0(310), 2, '']] };
   s.drugs = DEFAULT_DRUGS();
@@ -1402,7 +1403,9 @@ function sampleData(name) {
       s.visits.push({ id: uid() + i, sid: st.id, snap: snap(st), at, parts: [partFor(sym)], sym: [sym], since: pick(['now', 'now', 'today', 'before']), status: 'done', calledAt: at + 180000, doneAt: at + (8 + Math.floor(R() * 25)) * 60000, cares, custom: [], drugs, temp: sym === 'fever' ? (37.5 + R()).toFixed(1) : '', memo: '', result, calls: result === 'early' ? [{ rel: '어머니', at: at + 600000 }] : [] });
     }
   }
-  [['bruise', 'f-leg-l'], ['head', 'f-head']].forEach(([sym, part], i) => { const st = s.roster[30 + i * 41]; s.visits.push({ id: uid() + 'q' + i, sid: st.id, snap: snap(st), at: t0 - (6 - i * 3) * 60000, parts: [part], sym: [sym], since: 'now', status: 'wait' }); });
+  // 오늘 대기 학생 5명 (학생 화면에서 접수한 것처럼)
+  [[['bruise'], ['f-leg-l'], 'now', 4], [['head'], ['f-head'], 'today', 29], [['stomach', 'nausea'], ['f-belly'], 'today', 101], [['cut'], ['f-hand-r'], 'now', 158], [['fever', 'cough'], ['f-head'], 'before', 233]]
+    .forEach(([sym, parts, since, idx], i) => { const st = s.roster[idx]; s.visits.push({ id: uid() + 'q' + i, sid: st.id, snap: snap(st), at: t0 - (25 - i * 5) * 60000, parts, sym, since, status: 'wait' }); });
   return s;
 }
 
@@ -1710,7 +1713,7 @@ document.addEventListener('focusout', () => { if (!PENDING_RENDER) return; setTi
 A.demoExit = async () => {
   const ok = await ask('둘러보기를 끝낼까요?', '둘러보기에서 넣은 자료는 모두 지워져요. 끝나면 처음 연결 화면으로 돌아가요.', '끝내기', true);
   if (!ok) return;
-  try { localStorage.removeItem('knock.demo'); localStorage.removeItem('knock.demo.v1'); sessionStorage.clear(); } catch (e) {}
+  try { localStorage.removeItem('knock.demo'); localStorage.removeItem('knock.demo.v1'); localStorage.removeItem('knock.demo.auto'); sessionStorage.clear(); } catch (e) {}
   location.replace(location.pathname);
 };
 window.KNOCK = {
@@ -1722,6 +1725,7 @@ window.KNOCK = {
   KEY,
   booted: () => BOOTED,
   boot: () => { if (BOOTED) return; BOOTED = true;
+    try { if (DEMO && localStorage.getItem('knock.demo.auto') === '1') { localStorage.removeItem('knock.demo.auto'); if (!S.school.name) { S = sampleData('햇살중학교'); save(); } } } catch (e) {}
     const strip = (list) => { let n = 0; (list || []).forEach((st) => { if (st.guardians) { delete st.guardians; n++; } }); return n; };
     if (strip(S.roster) + (S.archives || []).reduce((a, ar) => a + strip(ar.roster), 0)) save(); if (!location.hash) location.hash = 'start'; kioskGate(); render(); },
   refresh: () => { if (!BOOTED) return; if (route() !== 'kiosk' && typing()) { PENDING_RENDER = true; return; } if (route() === 'kiosk' && !K.authed) kioskGate(); render(); },
