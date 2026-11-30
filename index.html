@@ -107,6 +107,10 @@ table.log .cell.on{outline:2px solid var(--teal);outline-offset:-2px;background:
 .pop{position:fixed;z-index:60;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 32px rgba(0,0,0,.16);padding:14px}
 .pop.sx{width:560px;max-width:calc(100vw - 24px);overflow:auto}
 /* 약 묶음 표 */
+.unitsel{display:inline-block;width:auto;height:30px;padding:0 4px;margin-left:4px;font-size:14px;font-weight:700}
+.chip.xs-chip{min-height:30px;padding:0 10px;font-size:13px}
+tr.dirty>td{background:#FFFBEA}
+.btn.pulse{box-shadow:0 0 0 3px #F5C04288}
 table.lots{border-collapse:collapse;font-size:14px}
 table.lots th{font-size:12px;color:var(--muted);font-weight:500;padding:0 8px 2px 0;text-align:left;background:none;border:0}
 table.lots td{padding:3px 8px 3px 0;border:0;vertical-align:middle}
@@ -199,7 +203,7 @@ table.log .cell.vs{font-size:13px;color:var(--teal-d);font-weight:700}
 <div id="overlay"></div>
 <script>
 'use strict';
-const VERSION = '0.7.1';
+const VERSION = '0.7.2';
 // 만든 사람 (공동 작업) — 이어 만드는 선생님 이름을 이 목록에 더하면 첫 화면·설정 아래에 함께 보여요
 const CREDITS = ['음악적체육인'];
 const creditText = () => '만든 사람 ' + CREDITS.join(' · ');
@@ -1000,7 +1004,7 @@ function vDrugs() {
     <button class="btn big" data-act="intakeOne">입고하기</button>`; };
   const intakeXls = () => `<label class="btn ghost" style="border-style:dashed;min-height:80px;flex-direction:column;cursor:pointer">품의서 엑셀 파일 고르기<span class="xs muted" style="font-weight:400">품명·규격·수량을 읽어 아래에 미리 보여 줘요</span><input id="purFile" type="file" accept=".xlsx,.xls,.csv" data-act-change="purFile" style="display:none"></label><div class="xs muted" style="line-height:1.5">학교마다 서식이 달라서, 처음 한 번만 '품명'과 '수량'이 어느 열인지 골라 주면 다음부터 기억해요.</div>${T.pur ? `<div class="note t small"><b>${esc(T.pur.file)}</b> · ${T.pur.rows.length}줄 읽음</div>` : ''}`;
   return topbar('drugs') + `<main class="wrap" style="max-width:1400px"><div class="stack">
-  <div class="between" style="align-items:flex-end"><div><h1 style="font-size:26px;font-weight:900">약품 입고와 재고</h1><div class="small muted">약은 상자·묶음 단위로 세요. 같은 약도 구입일마다 유통기한을 따로 적어요. 다 쓰거나 버린 묶음은 '빼기'로 줄여요.</div></div>
+  <div class="between" style="align-items:flex-end"><div><h1 style="font-size:26px;font-weight:900">약품 입고와 재고</h1><div class="small muted">표에서 단위·구입일·수량·유통기한·증상 계통을 바로 고치고 줄 끝의 <b>수정</b>을 누르면 저장돼요.</div></div>
   <label class="row small" style="gap:6px"><span class="muted">유통기한 알림</span><select id="warnSel" data-act-change="setWarn">${[30, 60, 90].map((d) => `<option value="${d}" ${Number(S.settings.warnDays) === d ? 'selected' : ''}>${d}일 전</option>`).join('')}</select></label></div>
   ${al.length ? `<div class="row" style="align-items:stretch">${al.map((a) => `<div class="note ${a.kind === 'low' ? 'or' : 'y'}" style="flex:1 1 280px"><div class="xs b">${a.kind === 'low' ? '재고 부족' : a.kind === 'expired' ? '유통기한 지남' : '유통기한 임박'}</div><div class="b" style="color:var(--ink)">${esc(a.text)}</div></div>`).join('')}</div>` : '<div class="note t small">유통기한이 다가오거나 모자란 약이 없어요</div>'}
   <div class="cols">
@@ -1010,11 +1014,12 @@ function vDrugs() {
     </section>
     <section class="card stack" style="flex:999 1 640px;min-width:0"><div class="between"><h2 style="font-size:18px">재고</h2><button class="btn line" data-act="newDrug">새 약 추가</button></div>
       ${T.newDrug ? drugEditForm(T.newDrug, true) : ''}
-      <div class="scroll"><table class="t drugtab" style="min-width:820px"><thead><tr><th style="width:22%">약 이름</th><th style="text-align:center;width:90px">남은 양</th><th>구입일별 수량 · 유통기한 <span class="xs" style="font-weight:400">바로 고칠 수 있어요</span></th><th style="width:22%">증상 계통 <span class="xs" style="font-weight:400">처치 분류와 같아요</span></th></tr></thead><tbody>
-      ${S.drugs.map((d) => { const tot = drugTotal(d); const low = d.min > 0 && tot < d.min; const lots = [...d.lots].sort((a, b) => (a.buy || '').localeCompare(b.buy || '') || a.exp.localeCompare(b.exp)); return T.editDrug === d.id ? `<tr><td colspan="4">${drugEditForm(T._draft, false)}</td></tr>` : `<tr><td><b>${esc(d.name)}</b>${d.kind ? `<br><span class="xs muted">${esc(d.kind)}</span>` : ''}</td>
-        <td style="text-align:center;white-space:nowrap"><div class="xs muted">총</div><b style="font-size:20px;color:${low ? 'var(--or-d)' : 'var(--ink)'}">${tot}</b> <b>${esc(d.unit)}</b>${d.min ? `<div class="xs muted">최소 ${d.min}${esc(d.unit)}</div>` : ''}</td>
-        <td>${lots.length ? `<table class="lots"><thead><tr><th>구입일</th><th>수량</th><th>유통기한</th><th></th></tr></thead><tbody>${lots.map((l) => { const dl = daysLeft(l.exp); return `<tr><td><input type="date" value="${esc(l.buy || '')}" data-act-change="lotBuy" data-arg="${d.id}|${l.id}" aria-label="구입일"></td><td style="white-space:nowrap"><input type="number" min="0" value="${l.qty}" data-act-change="lotQty" data-arg="${d.id}|${l.id}" aria-label="수량" style="width:64px;text-align:right"> ${esc(d.unit)}</td><td style="white-space:nowrap"><input type="month" value="${esc((l.exp || '').slice(0, 7))}" data-act-change="lotExp" data-arg="${d.id}|${l.id}" aria-label="유통기한">${dl <= S.settings.warnDays ? ` <b class="xs" style="color:${dl < 30 ? 'var(--or-d)' : 'var(--yel-d)'}">${dl < 0 ? '기한 지남' : dl + '일 남음'}</b>` : ''}</td><td><button class="link xs" data-act="lotOut" data-arg="${d.id}|${l.id}">빼기</button></td></tr>`; }).join('')}</tbody></table>` : '<span class="muted small">재고 없음</span>'}</td>
-        <td><div class="chips" style="gap:4px">${(d.cats || autoCats(d.name)).map((c) => `<span class="tag t">${esc(c)}</span>`).join('') || '<span class="xs muted">계통 없음</span>'}</div><button class="link xs" style="margin-top:6px" data-act="editDrug" data-arg="${d.id}">고치기</button></td></tr>`; }).join('')}
+      <div class="scroll"><table class="t drugtab" style="min-width:820px"><thead><tr><th style="width:20%">약 이름</th><th style="text-align:center;width:100px">남은 양 · 단위</th><th>구입일별 수량 · 유통기한</th><th style="width:20%">증상 계통 <span class="xs" style="font-weight:400">처치 분류와 같아요</span></th><th style="width:80px"></th></tr></thead><tbody>
+      ${S.drugs.map((d) => { const tot = drugTotal(d); const low = d.min > 0 && tot < d.min; const lots = [...d.lots].sort((a, b) => (a.buy || '').localeCompare(b.buy || '') || a.exp.localeCompare(b.exp)); const cats = d.cats || autoCats(d.name); return T.editDrug === d.id ? `<tr><td colspan="5">${drugEditForm(T._draft, false)}</td></tr>` : `<tr data-drow="${d.id}"><td><b>${esc(d.name)}</b>${d.kind ? `<br><span class="xs muted">${esc(d.kind)}</span>` : ''}</td>
+        <td style="text-align:center;white-space:nowrap"><div class="xs muted">총</div><b style="font-size:20px;color:${low ? 'var(--or-d)' : 'var(--ink)'}">${tot}</b><select class="unitsel" aria-label="${esc(d.name)} 단위" data-dd="${d.id}||unit">${uniq([...UNITS, d.unit || '박스']).map((u) => `<option ${d.unit === u ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select>${d.min ? `<div class="xs muted">최소 ${d.min}${esc(d.unit)}</div>` : ''}</td>
+        <td>${lots.length ? `<table class="lots"><thead><tr><th>구입일</th><th>수량</th><th>유통기한</th></tr></thead><tbody>${lots.map((l) => { const dl = daysLeft(l.exp); return `<tr><td><input type="date" value="${esc(l.buy || '')}" data-dd="${d.id}|${l.id}|buy" aria-label="구입일"></td><td style="white-space:nowrap"><input type="number" min="0" value="${l.qty}" data-dd="${d.id}|${l.id}|qty" aria-label="수량" style="width:64px;text-align:right"> <span class="lotunit">${esc(d.unit)}</span></td><td style="white-space:nowrap"><input type="month" value="${esc((l.exp || '').slice(0, 7))}" data-dd="${d.id}|${l.id}|exp" aria-label="유통기한">${dl <= S.settings.warnDays ? ` <b class="xs" style="color:${dl < 30 ? 'var(--or-d)' : 'var(--yel-d)'}">${dl < 0 ? '기한 지남' : dl + '일 남음'}</b>` : ''}</td></tr>`; }).join('')}</tbody></table><div class="xs muted">다 쓰거나 버린 묶음은 수량을 0으로 고치면 빠져요</div>` : '<span class="muted small">재고 없음</span>'}</td>
+        <td><div class="chips" style="gap:4px">${SX_CATS.filter((c) => cats.includes(c) || T.catAll === d.id).map((c) => `<button class="chip xs-chip ${cats.includes(c) ? 'on' : ''}" aria-pressed="${cats.includes(c)}" data-act="dcToggle" data-arg="${d.id}|${esc(c)}">${esc(c)}</button>`).join('')}${T.catAll === d.id ? '' : `<button class="link xs" data-act="catAll" data-arg="${d.id}">+ 계통</button>`}</div></td>
+        <td style="text-align:right"><button class="btn sm" data-act="drugRowSave" data-arg="${d.id}" disabled>수정</button></td></tr>`; }).join('')}
       </tbody></table></div>
     </section>
   </div>
@@ -1454,6 +1459,21 @@ const A = {
   cbDrug: (id) => { const d = S.drugs.find((x) => x.id === id); if (!d) return; const c = T.cbCat || SX_CATS[0]; d.cats = d.cats || autoCats(d.name); d.cats = d.cats.includes(c) ? d.cats.filter((x) => x !== c) : [...d.cats, c]; save(); render(); },
   cbAdd: () => { const i = document.getElementById('cbNew'); const t = (i.value || '').trim(); if (!t) return; const c = T.cbCat || SX_CATS[0]; S.careByCat = S.careByCat || JSON.parse(JSON.stringify(CARE_BY_CAT)); S.careByCat[c] = uniq([...(S.careByCat[c] || []), t]); save(); render(); },
   cbDel: (i) => { const c = T.cbCat || SX_CATS[0]; S.careByCat = S.careByCat || JSON.parse(JSON.stringify(CARE_BY_CAT)); S.careByCat[c].splice(Number(i), 1); save(); render(); },
+  dcToggle: (a, el) => { const i = a.indexOf('|'); const did = a.slice(0, i), c = a.slice(i + 1); const dr = ddraft(did); const d = S.drugs.find((x) => x.id === did); dr.cats = dr.cats || [...(d.cats || autoCats(d.name))]; dr.cats = dr.cats.includes(c) ? dr.cats.filter((x) => x !== c) : [...dr.cats, c]; el.classList.toggle('on', dr.cats.includes(c)); el.setAttribute('aria-pressed', dr.cats.includes(c)); ddirty(did); },
+  catAll: (did) => { T.catAll = did; const keep = T.dd && T.dd[did]; render(); if (keep) restoreDraft(did); },
+  drugRowSave: (did) => {
+    const d = S.drugs.find((x) => x.id === did); const dr = T.dd && T.dd[did]; if (!d || !dr) return;
+    if (dr.unit) d.unit = dr.unit;
+    if (dr.cats) d.cats = dr.cats;
+    Object.entries(dr.lots || {}).forEach(([lid, ch]) => {
+      const l = d.lots.find((x) => x.id === lid); if (!l) return;
+      if (ch.buy) l.buy = ch.buy;
+      if (ch.exp) l.exp = monthEnd(ch.exp);
+      if (ch.qty !== undefined) { const q = Math.max(0, parseInt(ch.qty, 10) || 0); const diff = q - l.qty; if (diff) { S.stockLog.unshift({ at: now(), did: d.id, name: d.name, delta: diff, qtyText: Math.abs(diff) + d.unit, note: `${diff < 0 ? '빼기' : '수량 고침'} · ${l.buy ? kbuy(l.buy) + ' 구입 묶음' : kexp(l.exp) + '까지 묶음'}` }); l.qty = q; } }
+    });
+    d.lots = d.lots.filter((x) => x.qty > 0);
+    delete T.dd[did]; if (T.catAll === did) T.catAll = null; save(); render(); toast(`${d.name} 고쳤어요`);
+  },
   openAdd: () => { T.histPop = null; T.pop = T.pop && T.pop.kind === 'add' ? null : { kind: 'add', grade: null, cls: null }; render(); },
   addGrade: (g) => { T.pop = { kind: 'add', grade: g ? Number(g) : null, cls: null }; render(); },
   addCls: (c) => { T.pop.cls = Number(c); render(); },
@@ -1584,6 +1604,16 @@ function buyFromFile(f) {
   if (m) { const y = 2000 + Number(m[2]), mo = Number(m[3]), d = Number(m[4]); if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`; }
   return ymd(f.lastModified || now());
 }
+// 재고 표 고치는 중인 내용 (수정을 누르기 전까지)
+function ddraft(did) { T.dd = T.dd || {}; return (T.dd[did] = T.dd[did] || { lots: {} }); }
+function ddirty(did) { const b = document.querySelector(`[data-act="drugRowSave"][data-arg="${did}"]`); if (b) { b.disabled = false; b.classList.add('pulse'); } const r = document.querySelector(`[data-drow="${did}"]`); if (r) r.classList.add('dirty'); }
+function restoreDraft(did) {
+  const dr = T.dd && T.dd[did]; if (!dr) return;
+  if (dr.unit) { const u = document.querySelector(`[data-dd="${did}||unit"]`); if (u) { u.value = dr.unit; const r = u.closest('tr'); if (r) r.querySelectorAll('.lotunit').forEach((x) => { x.textContent = dr.unit; }); } }
+  Object.entries(dr.lots || {}).forEach(([lid, ch]) => Object.entries(ch).forEach(([k, v]) => { const el = document.querySelector(`[data-dd="${did}|${lid}|${k}"]`); if (el) el.value = k === 'exp' ? String(v).slice(0, 7) : v; }));
+  if (dr.cats) document.querySelectorAll(`[data-act="dcToggle"][data-arg^="${did}|"]`).forEach((b) => { const c = b.dataset.arg.slice(did.length + 1); b.classList.toggle('on', dr.cats.includes(c)); });
+  ddirty(did);
+}
 function guessPurCols() {
   const p = T.pur; const hdr = (p.aoa[p.hdr] || []).map((c) => String(c).replace(/\s/g, ''));
   const saved = S.settings.purMap && S.settings.purMap.hdrText === (p.aoa[p.hdr] || []).join('|') ? S.settings.purMap.cols : null;
@@ -1600,7 +1630,7 @@ document.addEventListener('click', (e) => {
   if (el.tagName === 'SELECT' || el.type === 'file') return;
   const fn = A[el.dataset.act]; if (fn) { if (el.tagName === 'A') e.preventDefault(); fn(el.dataset.arg, el); }
 });
-document.addEventListener('change', (e) => { const el = e.target; const k = el.dataset && el.dataset.actChange; if (k && CH[k]) CH[k](el); });
+document.addEventListener('change', (e) => { const el = e.target; if (el.dataset && el.dataset.dd) { el.dispatchEvent(new Event('input', { bubbles: true })); return; } const k = el.dataset && el.dataset.actChange; if (k && CH[k]) CH[k](el); });
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return; const el = e.target;
   if (e.isComposing || e.keyCode === 229) return; // 한글 입력 중 Enter는 글자 확정이에요
@@ -1614,6 +1644,7 @@ document.addEventListener('input', (e) => {
   if (d.bindSp) { T.sp[d.bindSp] = el.value; return; }
   if (d.sxp) { const i = d.sxp.indexOf('|'); const v = S.visits.find((x) => x.id === d.sxp.slice(0, i)); if (v) { v.sxp = v.sxp || {}; v.sxp[d.sxp.slice(i + 1)] = el.value; save(); const cell = document.querySelector(`[data-cell="${v.id}|sx"]`); if (cell) cell.querySelectorAll('.cv').forEach((n, k) => { const x = v.sx[k]; if (x && n.firstChild) n.firstChild.textContent = sxLabel(v, x); }); } return; }
   if (d.vmemo) { const v = S.visits.find((x) => x.id === d.vmemo); if (v) { v.memo = el.value; save(); } return; }
+  if (d.dd) { const [did, lid, k] = d.dd.split('|'); const dr = ddraft(did); if (k === 'unit') { dr.unit = el.value; const r = el.closest('tr'); if (r) r.querySelectorAll('.lotunit').forEach((x) => { x.textContent = el.value; }); } else { (dr.lots[lid] = dr.lots[lid] || {})[k] = el.value; } ddirty(did); return; }
   if (d.histQ) { T.histQ = el.value; const box = document.getElementById('histFound'); if (box) box.innerHTML = histFound(el.value); return; }
   if (d.bindRoot) { T[d.bindRoot] = el.value; if (d.live) render(); return; }
   if (d.bindForm) { T.form[d.bindForm] = el.value; if (d.bindForm === 'drug') render(); return; }
