@@ -231,11 +231,39 @@ const sent = { p: {}, v: {} };
 let partDocs = new Map();
 let pushTimer = null, pushing = false, again = false;
 let MAXN = 400; // 보안 규칙이 큰 묶음을 막으면 작게 나눠 올려요
+/* ---------- 함께 입력: 지금 어떤 학생 줄을 고치고 있는지 알려요 ---------- */
+// parts 모음에 'zz-presence-<계정>' 문서로 남겨요 (이름·학생 id도 보건실 비밀번호로 잠가요)
+const EDITORS = new Map(); // uid → { vid, name, at }
+let myEdit = { vid: null, name: '' }, presTimer = null;
+async function writePresence() {
+  if (!loaded || !USER || !KEYC) return;
+  try { const e = await enc(JSON.stringify({ vid: myEdit.vid, name: myEdit.name })); await setDoc(doc(db, 'parts', 'zz-presence-' + USER.uid), { pres: true, iv: e.iv, d: e.d, at: Date.now() }); } catch (er) { console.warn('[똑똑 입력 중 표시]', er.code || er); }
+}
+async function readPresence(docs) {
+  let changed = false;
+  for (const d of docs) {
+    const m = d.data(); if (!m || !m.pres || d.id === 'zz-presence-' + (USER && USER.uid)) continue;
+    const uid = d.id.slice('zz-presence-'.length);
+    try { const o = JSON.parse(await decWith(KEYC, m.iv, m.d)); const prev = EDITORS.get(uid); EDITORS.set(uid, { vid: o.vid, name: o.name, at: m.at || 0 }); if (!prev || prev.vid !== o.vid) changed = true; } catch (e) {}
+  }
+  if (changed) KN.refresh();
+}
+setInterval(() => { // 오래된 표시 지우기
+  let changed = false; for (const [k, e] of EDITORS) if (e.vid && Date.now() - e.at > 60000) { e.vid = null; changed = true; }
+  if (changed) KN.refresh();
+}, 15000);
 window.CLOUD = {
   dirty: () => { if (!loaded) return; clearTimeout(pushTimer); pushTimer = setTimeout(push, 700); setStatus('up'); },
   link: () => CFG && !DEMO ? linkOf(CFG) : '',
-  cardHtml
+  cardHtml,
+  me: () => USER ? { uid: USER.uid, name: USER.displayName || (USER.email || '').split('@')[0], email: USER.email } : null,
+  setEditing: (vid, name) => {
+    myEdit = { vid: vid || null, name: name || '' }; clearInterval(presTimer); writePresence();
+    if (vid) presTimer = setInterval(writePresence, 20000);
+  },
+  editors: () => [...EDITORS.values()].filter((e) => e.vid && Date.now() - e.at < 60000)
 };
+window.addEventListener('pagehide', () => { if (myEdit.vid) { myEdit.vid = null; writePresence(); } });
 
 if (DEMO) KN.boot();
 else if (!CFG) showConnect();
@@ -396,6 +424,8 @@ function start(cfg, created) {
 
   onSnapshot(collection(db, 'parts'), (snap) => {
     partDocs = new Map(snap.docs.map((d) => [d.id, d]));
+    const pres = snap.docChanges().filter((c) => c.type !== 'removed' && c.doc.id.startsWith('zz-presence-')).map((c) => c.doc);
+    if (pres.length) queueWork(() => readPresence(pres));
     const names = new Set(snap.docChanges().filter((c) => c.type !== 'removed').map((c) => c.doc.data().name).filter(Boolean));
     queueWork(() => applyParts(names)).then(() => { if (!snap.metadata.fromCache) { loadedP = true; ready(); } });
   }, listenErr);

@@ -107,6 +107,9 @@ table.log .cell.on{outline:2px solid var(--teal);outline-offset:-2px;background:
 .pop{position:fixed;z-index:60;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 32px rgba(0,0,0,.16);padding:14px}
 .pop.sx{width:560px;max-width:calc(100vw - 24px);overflow:auto}
 .redmark{display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;background:#D9534F;color:#fff;font-size:12px;font-weight:700;vertical-align:middle}
+/* 함께 입력 */
+table.log tr.busy>td{background:#FFF8E1}
+.editing{display:inline-block;margin-top:2px;font-size:12px;font-weight:700;color:#8A5A00;background:#FFE9A8;border-radius:6px;padding:1px 6px}
 /* 들어오고 나간 기록 */
 table.stocklog tr.clk{cursor:pointer}
 table.stocklog tr.clk:hover td{background:#F2FAF8}
@@ -212,7 +215,7 @@ table.log .cell.vs{font-size:13px;color:var(--teal-d);font-weight:700}
 <div id="overlay"></div>
 <script>
 'use strict';
-const VERSION = '0.7.2';
+const VERSION = '0.8.0';
 // 만든 사람 (공동 작업) — 이어 만드는 선생님 이름을 이 목록에 더하면 첫 화면·설정 아래에 함께 보여요
 const CREDITS = ['음악적체육인'];
 const creditText = () => '만든 사람 ' + CREDITS.join(' · ');
@@ -517,8 +520,11 @@ function render() {
   if (active) { const el = document.getElementById(active); if (el && el.tagName === 'INPUT') { el.focus(); try { const v = el.value; el.setSelectionRange(v.length, v.length); } catch (e) {} } }
   afterRender(r);
 }
+let EDITING = null;
 function afterRender(r) {
   if (r === 'teacher') placePop();
+  const cur = r === 'teacher' && T.pop && T.pop.vid ? T.pop.vid : null;
+  if (cur !== EDITING) { EDITING = cur; if (window.CLOUD && window.CLOUD.setEditing) window.CLOUD.setEditing(cur, meName()); }
   if (r === 'kiosk' && S.call && S.call.at !== K.chimed && now() - S.call.at < 15000) { K.chimed = S.call.at; chime(); }
 }
 setInterval(() => {
@@ -816,6 +822,9 @@ function obsText(o, withNote = true) {
   return [dxs, withNote && o.note ? o.note : ''].filter(Boolean).join(' / ');
 }
 const tableVisits = () => dayVisits(logDay());
+// 처치자: 이 기기에서 정한 이름 → 로그인한 구글 계정 이름 → '보건교사'
+const meName = () => { try { const n = localStorage.getItem('knock.myName'); if (n && n.trim()) return n.trim(); } catch (e) {} const me = window.CLOUD && window.CLOUD.me && window.CLOUD.me(); return (me && me.name) || '보건교사'; };
+const editorsOf = (vid) => ((window.CLOUD && window.CLOUD.editors && window.CLOUD.editors()) || []).filter((e) => e.vid === vid);
 const sxList = () => S.sxList || SX_DEFAULT;
 const careQuick = () => S.careQuick || CARE_QUICK_DEFAULT;
 function addCandidates(q) {
@@ -832,16 +841,17 @@ function vTeacher() {
     const s2 = student(v.sid) || v.snap || {}; const cc = ccText(v);
     const sx = (v.sx || []).map((x, j) => `<span class="cv">${esc(sxLabel(v, x))}${xbtn('sxDel', v.id + '|' + j, x.t)}</span>`).join('');
     const tx = [...(v.cares || []).map((c, j) => `<span class="cv">${esc(c)}${xbtn('txDel', v.id + '|c|' + j, c)}</span>`), ...(v.custom || []).map((c, j) => `<span class="cv">${esc(c)}${xbtn('txDel', v.id + '|u|' + j, c)}</span>`), ...(v.drugs || []).map((d) => `<span class="cv drug">${esc(drugOne(d))}${xbtn('txDel', v.id + '|d|' + d.id, d.name)}</span>`)].join('');
-    const open = T.pop && T.pop.vid === v.id;
-    return `<tr class="${open ? 'hl' : ''}">
+    const open = T.pop && T.pop.vid === v.id; const eds = editorsOf(v.id);
+    return `<tr class="${open ? 'hl' : ''} ${eds.length ? 'busy' : ''}">
       <td class="c">${i + 1}</td>
       <td class="c">${s2.grade}-${s2.cls}${s2.num ? '-' + s2.num : ''}</td>
-      <td><div style="min-width:150px"><b style="white-space:nowrap">${esc(s2.name)}</b> ${flagHtml(student(v.sid), v.sid)}${cc ? `<div class="xs" style="color:var(--or-d);line-height:1.4" title="학생이 접수할 때 고른 내용">${esc(cc)}</div>` : ''}</div></td>
+      <td><div style="min-width:150px"><b style="white-space:nowrap">${esc(s2.name)}</b> ${flagHtml(student(v.sid), v.sid)}${eds.length ? `<div class="editing">✎ ${esc(eds.map((e) => e.name).join(', '))}쌤 입력 중</div>` : ''}${cc ? `<div class="xs" style="color:var(--or-d);line-height:1.4" title="학생이 접수할 때 고른 내용">${esc(cc)}</div>` : ''}</div></td>
       <td class="c"><button class="ico" aria-label="${esc(s2.name)} 지난 기록" data-tip="지난 기록" data-act="histPop" data-arg="${v.id}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></button></td>
       <td class="cell ${open && T.pop.kind === 'sx' ? 'on' : ''}" data-cell="${v.id}|sx" data-act="openPop" data-arg="${v.id}|sx">${sx || '<span class="ph">증상 고르기</span>'}</td>
       <td class="cell ${open && T.pop.kind === 'tx' ? 'on' : ''}" data-cell="${v.id}|tx" data-act="openPop" data-arg="${v.id}|tx">${tx || '<span class="ph">처치·처방 고르기</span>'}</td>
       <td class="c"><input class="tin" type="time" value="${hm(v.calledAt || v.at)}" aria-label="입실 시각" data-act-change="vTime" data-arg="${v.id}|in"></td>
       <td class="c">${v.doneAt ? `<input class="tin" type="time" value="${hm(v.doneAt)}" aria-label="퇴실 시각" data-act-change="vTime" data-arg="${v.id}|out">` : `<button class="btn line sm" data-act="vOut" data-arg="${v.id}">퇴실</button>`}</td>
+      <td class="c small" style="white-space:nowrap">${esc(v.by || '-')}</td>
       <td class="cell vs ${open && T.pop.kind === 'vs' ? 'on' : ''}" data-cell="${v.id}|vs" data-act="openPop" data-arg="${v.id}|vs">${vsShort(v) ? esc(vsShort(v)) : '<span class="ph">+</span>'}</td>
       <td class="c" style="white-space:nowrap"><button class="btn line sm" data-act="slip" data-arg="${v.id}" data-tip="입실증 인쇄">입실증</button><button class="ico del" aria-label="${esc(s2.name)} 기록 지우기" data-tip="기록 지우기" data-act="vDel" data-arg="${v.id}">×</button></td>
       <td style="width:100%"><input class="min" id="memo-${v.id}" type="text" value="${esc(v.memo || '')}" placeholder="메모" data-vmemo="${v.id}"></td>
@@ -859,9 +869,9 @@ function vTeacher() {
     <div class="between"><div class="row" style="gap:6px"><button class="ico" aria-label="전날" data-act="logShift" data-arg="-1">◀</button><h2 style="font-size:19px">${dayTitle(logDay())} 보건일지 <span class="muted small" style="font-weight:400">${rows.length}명</span></h2><button class="ico" aria-label="다음 날" data-act="logShift" data-arg="1">▶</button>${logDay() !== ymd(now()) ? '<button class="btn line sm" data-act="logToday">오늘로</button>' : ''}</div><a class="btn line" href="#print" data-act="printDay">기록부 출력</a></div>
     <div class="xs muted">${logDay() !== ymd(now()) ? '<b style="color:var(--or-d)">지난 날 일지를 보고 있어요 · 고치면 바로 저장돼요</b> · ' : ''}증상·처치·V/S 칸을 누르면 고르는 창이 열려요. 고른 내용은 바로 저장돼요.</div>
     <div class="scroll"><table class="log">
-      <thead><tr><th style="width:40px">No</th><th style="width:74px">학년/반</th><th style="width:150px">이름</th><th style="width:46px">이력</th><th style="min-width:170px">증상</th><th style="min-width:220px">처치 및 처방</th><th style="width:96px">입실</th><th style="width:96px">퇴실</th><th style="min-width:90px">V/S</th><th style="width:110px"></th><th style="min-width:120px">메모</th></tr></thead>
+      <thead><tr><th style="width:40px">No</th><th style="width:74px">학년/반</th><th style="width:150px">이름</th><th style="width:46px">이력</th><th style="min-width:170px">증상</th><th style="min-width:220px">처치 및 처방</th><th style="width:96px">입실</th><th style="width:96px">퇴실</th><th style="width:76px">처치자</th><th style="min-width:90px">V/S</th><th style="width:110px"></th><th style="min-width:120px">메모</th></tr></thead>
       <tbody>${rows.map(rowHtml).join('')}
-      <tr class="add"><td class="c">${rows.length + 1}</td><td colspan="10">
+      <tr class="add"><td class="c">${rows.length + 1}</td><td colspan="11">
         <div class="row" style="gap:10px"><button class="btn line sm" data-cell="add" data-act="openAdd">+ 학생 추가</button><span class="xs muted">대기 목록에 없는 학생을 학년 → 반 → 이름 순서로 골라 바로 추가해요</span></div>
       </td></tr></tbody></table></div>
   </section>
@@ -955,7 +965,7 @@ function drugUse(d, qty, note) {
 const vNote = (v) => `처치 · ${clsText(v.snap)} ${(v.snap || {}).name}`;
 function startRow(v) {
   // 대기 학생을 표로 옮겨요: 학생이 고른 증상을 미리 넣어 둬요
-  v.status = 'done'; v.calledAt = ymd(v.at) === ymd(now()) ? now() : v.at; v.result = v.result || '';
+  v.status = 'done'; v.calledAt = ymd(v.at) === ymd(now()) ? now() : v.at; v.result = v.result || ''; if (!v.by) v.by = meName();
   if (!v.sx) v.sx = uniq((v.sym || []).map((s) => SYM2SX[s]).filter(Boolean).map((x) => x.join('|'))).map((k) => { const [c, t] = k.split('|'); return { c, t }; });
   const partTxt = (v.parts || []).map((p) => PART_LABEL[p] || p).join(', ');
   if (partTxt) { v.sxp = v.sxp || {}; v.sx.forEach((x) => { if (PART_CATS.includes(x.c) && !v.sxp[x.c]) v.sxp[x.c] = partTxt; }); }
@@ -1150,8 +1160,8 @@ function vPrint() {
   <div class="card printsheet" style="padding:36px 40px">
     <div class="between" style="align-items:flex-start"><div><h1 style="font-size:26px;font-weight:900">보건실 이용 기록부</h1><div style="margin-top:6px">${dt.getFullYear()}년 ${dt.getMonth() + 1}월 ${dt.getDate()}일(${WD[dt.getDay()]}) · ${esc(S.school.name)} 보건실</div></div>
     ${S.settings.approval ? '<table style="width:auto;text-align:center;font-size:13px"><tr><td rowspan="2" style="width:22px;line-height:1.3">결<br>재</td><td style="width:72px">보건교사</td><td style="width:72px">교감</td><td style="width:72px">교장</td></tr><tr><td style="height:46px"></td><td></td><td></td></tr></table>' : ''}</div>
-    <table style="margin-top:18px"><thead><tr><th style="width:28px">순</th><th style="width:48px">접수</th><th style="width:84px;white-space:nowrap">학년-반-번</th><th style="width:60px">이름</th><th>부위 · 증상</th><th>처치 내용</th><th style="width:150px">투약</th><th style="width:104px">조치</th><th style="width:48px">퇴실</th></tr></thead><tbody>
-    ${list.length ? list.map((v, i) => { const s2 = v.snap || student(v.sid) || {}; return `<tr><td style="text-align:center">${i + 1}</td><td style="text-align:center">${hm(v.at)}</td><td style="text-align:center">${clsText(s2)}</td><td style="text-align:center">${esc(s2.name)}</td><td>${esc(whatText(v))}${v.obs ? `<div style="font-size:12px;margin-top:2px">관찰: ${esc(obsText(v.obs))}</div>` : ''}</td><td>${esc([careText(v), v.temp ? '체온 ' + v.temp + '℃' : '', vsText(v), (v.calls || []).map((c) => '보호자(' + c.rel + ') 통화 ' + hm(c.at)).join(', ')].filter(Boolean).join(', '))}</td><td>${esc(drugText(v) || '-')}</td><td>${esc(RESULT_LABEL[v.result] || '')}</td><td style="text-align:center">${v.doneAt ? hm(v.doneAt) : ''}</td></tr>`; }).join('') : '<tr><td colspan="9" style="text-align:center;padding:20px">이날 기록이 없어요</td></tr>'}
+    <table style="margin-top:18px"><thead><tr><th style="width:28px">순</th><th style="width:48px">접수</th><th style="width:84px;white-space:nowrap">학년-반-번</th><th style="width:60px">이름</th><th>부위 · 증상</th><th>처치 내용</th><th style="width:150px">투약</th><th style="width:104px">조치</th><th style="width:48px">퇴실</th><th style="width:60px">처치자</th></tr></thead><tbody>
+    ${list.length ? list.map((v, i) => { const s2 = v.snap || student(v.sid) || {}; return `<tr><td style="text-align:center">${i + 1}</td><td style="text-align:center">${hm(v.at)}</td><td style="text-align:center">${clsText(s2)}</td><td style="text-align:center">${esc(s2.name)}</td><td>${esc(whatText(v))}${v.obs ? `<div style="font-size:12px;margin-top:2px">관찰: ${esc(obsText(v.obs))}</div>` : ''}</td><td>${esc([careText(v), v.temp ? '체온 ' + v.temp + '℃' : '', vsText(v), (v.calls || []).map((c) => '보호자(' + c.rel + ') 통화 ' + hm(c.at)).join(', ')].filter(Boolean).join(', '))}</td><td>${esc(drugText(v) || '-')}</td><td>${esc(RESULT_LABEL[v.result] || '')}</td><td style="text-align:center">${v.doneAt ? hm(v.doneAt) : ''}</td><td style="text-align:center">${esc(v.by || '')}</td></tr>`; }).join('') : '<tr><td colspan="10" style="text-align:center;padding:20px">이날 기록이 없어요</td></tr>'}
     </tbody></table>
     <div style="margin-top:14px;font-size:14px">총 ${list.length}건${RESULTS.filter(([id]) => res[id]).map(([id, l]) => ` · ${l} ${res[id]}`).join('')} · 투약 ${list.filter((v) => (v.drugs || []).length).length}건</div>
     <div class="between" style="margin-top:24px;font-size:12px;color:#444"><span>출력 ${kdate(now())} ${hm(now())} · 똑똑! 보건실 접수 도우미</span><span>1 / 1</span></div>
@@ -1179,6 +1189,7 @@ function vConfig() {
 
   <section class="card stack" style="flex:1 1 340px;min-width:0"><h2 style="font-size:19px">학교·화면</h2>
     <label class="f">학교 이름<input id="cfgName" type="text" value="${esc(S.school.name)}" data-bind-s="school.name"></label>
+    <label class="f">처치자 이름 <span class="xs" style="font-weight:400">이 기기에서 기록하면 보건일지 '처치자' 칸에 들어가요 · 비우면 구글 계정 이름</span><input id="cfgMe" type="text" value="${esc((() => { try { return localStorage.getItem('knock.myName') || ''; } catch (e) { return ''; } })())}" placeholder="${esc(meName())}" data-myname="1"></label>
     <label class="check small"><input type="checkbox" ${S.settings.maskName ? 'checked' : ''} data-act="cfgToggle" data-arg="maskName" style="width:18px;height:18px;accent-color:var(--teal)">학생 화면에서 부를 때도 이름 가운데 글자 가리기</label>
     <label class="check small"><input type="checkbox" ${S.settings.chime ? 'checked' : ''} data-act="cfgToggle" data-arg="chime" style="width:18px;height:18px;accent-color:var(--teal)">부를 때 딩동 소리 내기</label>
     <label class="f">선생님 화면 잠금 번호 <span class="xs" style="font-weight:400">학생 화면에서 '선생님'을 누를 때 물어봐요 · 비우면 잠그지 않아요</span><input id="cfgPin" type="password" inputmode="numeric" value="${esc(S.settings.pin)}" data-bind-s="settings.pin"></label>
@@ -1317,8 +1328,8 @@ function writeBook(filename, sheets) {
 }
 function yearBook(y, visits, roster, noPhone) {
   const done = visits.filter((v) => v.status === 'done').sort((a, b) => a.at - b.at);
-  const rows = [['날짜', '접수', '학년', '반', '번호', '이름', '부위', '증상', '계통', '학생이 고른 증상', '처치', '직접 입력 처치', '투약', '체온', '보호자 연락', '조치', '퇴실', '메모']];
-  done.forEach((v) => { const s = v.snap || {}; rows.push([kdate(v.at), hm(v.at), s.grade, s.cls, s.num, s.name, (v.parts || []).map((p) => PART_LABEL[p]).join(', '), whatText(v), catOf(v), (v.sym || []).map((x) => SYM_SHORT[x]).join(', '), (v.cares || []).join(', '), (v.custom || []).join(', '), drugText(v), vsText(v) || v.temp || '', (v.calls || []).map((c) => c.rel + ' ' + hm(c.at)).join(', '), RESULT_LABEL[v.result] || '', v.doneAt ? hm(v.doneAt) : '', v.memo || '']); });
+  const rows = [['날짜', '접수', '학년', '반', '번호', '이름', '부위', '증상', '계통', '학생이 고른 증상', '처치', '직접 입력 처치', '투약', '체온', '보호자 연락', '조치', '퇴실', '처치자', '메모']];
+  done.forEach((v) => { const s = v.snap || {}; rows.push([kdate(v.at), hm(v.at), s.grade, s.cls, s.num, s.name, (v.parts || []).map((p) => PART_LABEL[p]).join(', '), whatText(v), catOf(v), (v.sym || []).map((x) => SYM_SHORT[x]).join(', '), (v.cares || []).join(', '), (v.custom || []).join(', '), drugText(v), vsText(v) || v.temp || '', (v.calls || []).map((c) => c.rel + ' ' + hm(c.at)).join(', '), RESULT_LABEL[v.result] || '', v.doneAt ? hm(v.doneAt) : '', v.by || '', v.memo || '']); });
   const per = {}; done.forEach((v) => { const s = v.snap || {}; const k = v.sid; per[k] = per[k] || { s, n: 0, d: 0 }; per[k].n++; if ((v.drugs || []).length) per[k].d++; });
   const perRows = [['학년', '반', '번호', '이름', '방문 횟수', '투약 횟수']].concat(Object.values(per).sort((a, b) => b.n - a.n).map((p) => [p.s.grade, p.s.cls, p.s.num, p.s.name, p.n, p.d]));
   const mat = Object.fromEntries(CATS.map((c) => [c, Array(12).fill(0)])); done.forEach((v) => { mat[catOf(v)][mIndex(v.at)]++; });
@@ -1521,7 +1532,7 @@ const A = {
   addCls: (c) => { T.pop.cls = Number(c); render(); },
   addFirst: () => { const c = addCandidates(document.getElementById('addIn')?.value || T.addQ)[0]; if (c) A.addRow(c.id); },
   // 고르는 창
-  openPop: (a) => { const [vid, kind] = a.split('|'); if (T.pop && T.pop.vid === vid && T.pop.kind === kind) { T.pop = null; render(); return; } const v = S.visits.find((x) => x.id === vid); T.histPop = null; T.pop = { vid, kind, cat: (v && v.sx && v.sx[0] && v.sx[0].c) || SX_CATS[0] }; render(); setTimeout(() => document.getElementById('popIn')?.focus({ preventScroll: true }), 30); },
+  openPop: (a) => { const [vid, kind] = a.split('|'); const eds = editorsOf(vid); if (eds.length && !(T.pop && T.pop.vid === vid)) toast(`${eds.map((e) => e.name).join(', ')}쌤이 이 학생을 입력하고 있어요 · 같이 고치면 한쪽 내용이 덮일 수 있어요`); if (T.pop && T.pop.vid === vid && T.pop.kind === kind) { T.pop = null; render(); return; } const v = S.visits.find((x) => x.id === vid); T.histPop = null; T.pop = { vid, kind, cat: (v && v.sx && v.sx[0] && v.sx[0].c) || SX_CATS[0] }; render(); setTimeout(() => document.getElementById('popIn')?.focus({ preventScroll: true }), 30); },
   popClose: () => { T.pop = null; render(); },
   popCat: (c) => { T.pop.cat = c; render(); },
   popAdd: () => {
@@ -1705,6 +1716,7 @@ document.addEventListener('input', (e) => {
   if (d.bindSp) { T.sp[d.bindSp] = el.value; return; }
   if (d.sxp) { const i = d.sxp.indexOf('|'); const v = S.visits.find((x) => x.id === d.sxp.slice(0, i)); if (v) { v.sxp = v.sxp || {}; v.sxp[d.sxp.slice(i + 1)] = el.value; save(); const cell = document.querySelector(`[data-cell="${v.id}|sx"]`); if (cell) cell.querySelectorAll('.cv').forEach((n, k) => { const x = v.sx[k]; if (x && n.firstChild) n.firstChild.textContent = sxLabel(v, x); }); } return; }
   if (d.vmemo) { const v = S.visits.find((x) => x.id === d.vmemo); if (v) { v.memo = el.value; save(); } return; }
+  if (d.myname) { try { localStorage.setItem('knock.myName', el.value.trim()); } catch (e) {} return; }
   if (d.dd) { const [did, lid, k] = d.dd.split('|'); const dr = ddraft(did); if (k === 'unit') { dr.unit = el.value; document.querySelectorAll(`[data-drow="${did}"] .lotunit`).forEach((x) => { x.textContent = el.value; }); } else { (dr.lots[lid] = dr.lots[lid] || {})[k] = el.value; } ddirty(did); return; }
   if (d.histQ) { T.histQ = el.value; const box = document.getElementById('histFound'); if (box) box.innerHTML = histFound(el.value); return; }
   if (d.bindRoot) { T[d.bindRoot] = el.value; if (d.live) render(); return; }
