@@ -106,6 +106,11 @@ table.log .cell.on{outline:2px solid var(--teal);outline-offset:-2px;background:
 .chip.sm{min-height:36px;padding:0 12px;font-size:14px}
 .pop{position:fixed;z-index:60;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 32px rgba(0,0,0,.16);padding:14px}
 .pop.sx{width:560px;max-width:calc(100vw - 24px);overflow:auto}
+/* 약 묶음 표 */
+table.lots{border-collapse:collapse;font-size:14px}
+table.lots th{font-size:12px;color:var(--muted);font-weight:500;padding:0 8px 2px 0;text-align:left;background:none;border:0}
+table.lots td{padding:3px 8px 3px 0;border:0;vertical-align:middle}
+table.lots input{height:34px;padding:0 6px;font-size:14px;width:auto}
 /* 작은 달력 */
 .minical{padding:12px 14px}
 .minical .cg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
@@ -194,7 +199,7 @@ table.log .cell.vs{font-size:13px;color:var(--teal-d);font-weight:700}
 <div id="overlay"></div>
 <script>
 'use strict';
-const VERSION = '0.7.0';
+const VERSION = '0.7.1';
 // 만든 사람 (공동 작업) — 이어 만드는 선생님 이름을 이 목록에 더하면 첫 화면·설정 아래에 함께 보여요
 const CREDITS = ['음악적체육인'];
 const creditText = () => '만든 사람 ' + CREDITS.join(' · ');
@@ -337,15 +342,17 @@ function autoCats(name) {
   if (/오라메디|알보칠|가글|구내염|치약|잇몸/.test(n)) add('구강치아');
   return out;
 }
+const UNITS = ['박스', '묶음', '병', '개'];
+const autoUnit = (name) => /파스|패치|플라스타|카타플라스마/.test(String(name || '')) ? '묶음' : /시럽|액$|물약|소독액/.test(String(name || '')) && !/현탁액|연고/.test(String(name || '')) ? '박스' : '박스';
 const DEFAULT_DRUGS = () => [
-  { id: 'acet', name: '아세트아미노펜 정', kind: '해열진통제', unit: '개', min: 2, counted: false, cats: ['두통', '감염병', '비뇨생식'], syms: ['head', 'fever', 'period'], lots: [] },
-  { id: 'ibu', name: '이부프로펜 시럽', kind: '해열진통제', unit: '개', min: 1, counted: false, cats: ['두통', '감염병'], syms: ['fever', 'head'], lots: [] },
+  { id: 'acet', name: '아세트아미노펜 정', kind: '해열진통제', unit: '박스', min: 2, counted: false, cats: ['두통', '감염병', '비뇨생식'], syms: ['head', 'fever', 'period'], lots: [] },
+  { id: 'ibu', name: '이부프로펜 시럽', kind: '해열진통제', unit: '병', min: 1, counted: false, cats: ['두통', '감염병'], syms: ['fever', 'head'], lots: [] },
   { id: 'keto', name: '소염진통 패치', kind: '파스', unit: '묶음', min: 2, counted: false, cats: ['근골격계'], syms: ['bruise', 'sprain', 'muscle'], lots: [] },
   { id: 'gel', name: '소염진통 겔', kind: '바르는 약', unit: '개', min: 1, counted: false, cats: ['근골격계'], syms: ['bruise', 'sprain', 'muscle'], lots: [] },
-  { id: 'antacid', name: '제산제 현탁액', kind: '위장약', unit: '개', min: 1, counted: false, cats: ['소화기'], syms: ['stomach', 'nausea'], lots: [] },
-  { id: 'digest', name: '소화제 정', kind: '위장약', unit: '개', min: 1, counted: false, cats: ['소화기'], syms: ['stomach'], lots: [] },
+  { id: 'antacid', name: '제산제 현탁액', kind: '위장약', unit: '박스', min: 1, counted: false, cats: ['소화기'], syms: ['stomach', 'nausea'], lots: [] },
+  { id: 'digest', name: '소화제 정', kind: '위장약', unit: '박스', min: 1, counted: false, cats: ['소화기'], syms: ['stomach'], lots: [] },
   { id: 'oint', name: '상처 연고', kind: '바르는 약', unit: '개', min: 1, counted: false, cats: ['외상'], syms: ['cut', 'burn'], lots: [] },
-  { id: 'povi', name: '포비돈 소독액', kind: '소독약', unit: '개', min: 1, counted: false, cats: ['외상'], syms: ['cut'], lots: [] }
+  { id: 'povi', name: '포비돈 소독액', kind: '소독약', unit: '병', min: 1, counted: false, cats: ['외상'], syms: ['cut'], lots: [] }
 ];
 const newCode = () => String(Math.floor(100000 + Math.random() * 900000));
 const blankState = () => ({
@@ -381,7 +388,7 @@ function drugAlerts() {
   S.drugs.forEach((d) => {
     const tot = drugTotal(d);
     if (d.min > 0 && tot < d.min) out.push({ kind: 'low', drug: d, text: `${d.name} ${tot}${d.unit} 남음 (최소 ${d.min}${d.unit})` });
-    d.lots.forEach((l) => { const dl = daysLeft(l.exp); if (dl <= Number(S.settings.warnDays || 60)) out.push({ kind: dl < 0 ? 'expired' : 'exp', drug: d, lot: l, dl, text: `${d.name} ${l.qty}${d.unit} · ${kexp(l.exp)}까지 · ${dl < 0 ? '기한 지남' : dl + '일 남음'}${l.loc ? ' · ' + l.loc : ''}` }); });
+    d.lots.forEach((l) => { const dl = daysLeft(l.exp); if (dl <= Number(S.settings.warnDays || 60)) out.push({ kind: dl < 0 ? 'expired' : 'exp', drug: d, lot: l, dl, text: `${d.name} ${l.qty}${d.unit} · ${l.buy ? kbuy(l.buy) + ' 구입 · ' : ''}${kexp(l.exp)}까지 · ${dl < 0 ? '기한 지남' : dl + '일 남음'}` }); });
   });
   return out;
 }
@@ -957,14 +964,18 @@ function histPanel(st, v) {
 }
 
 /* ---------- 학생별 기록 ---------- */
+function histFound(q) {
+  q = (q || '').trim();
+  const found = q ? S.roster.filter((s) => s.name.includes(q) || clsText(s).includes(q)).slice(0, 40) : [];
+  return found.length ? `<div class="chips">${found.map((s) => `<button class="chip" data-act="openHist" data-arg="${s.id}">${clsText(s)} ${esc(s.name)}</button>`).join('')}</div>` : `<div class="muted small">${q ? '찾는 학생이 없어요' : '이름을 적으면 바로 찾아요. 오늘 접수·대기열·처치 화면에서 이름을 눌러도 여기로 와요.'}</div>`;
+}
 function vHistory() {
   const st = T.histSid ? student(T.histSid) : null;
   const qtxt = (T.histQ || '').trim();
-  const found = qtxt ? S.roster.filter((s) => s.name.includes(qtxt) || clsText(s).includes(qtxt)).slice(0, 40) : [];
   let body;
   if (!st) {
-    body = `<div class="card stack"><h1 style="font-size:24px;font-weight:900">학생별 기록</h1><label class="f">학생 찾기<input id="histQ" type="text" placeholder="이름 또는 6-2-14" value="${esc(qtxt)}" data-bind-root="histQ" data-live="1"></label>
-    ${found.length ? `<div class="chips">${found.map((s) => `<button class="chip" data-act="openHist" data-arg="${s.id}">${clsText(s)} ${esc(s.name)}</button>`).join('')}</div>` : `<div class="muted small">${qtxt ? '찾는 학생이 없어요' : '이름을 적으면 바로 찾아요. 오늘 접수·대기열·처치 화면에서 이름을 눌러도 여기로 와요.'}</div>`}</div>`;
+    body = `<div class="card stack"><h1 style="font-size:24px;font-weight:900">학생별 기록</h1><label class="f">학생 찾기<input id="histQ" type="text" placeholder="이름 또는 6-2-14" value="${esc(qtxt)}" data-hist-q="1"></label>
+    <div id="histFound">${histFound(qtxt)}</div></div>`;
   } else {
     const all = linkedVisits(st); const years = uniq(all.map((x) => x.year)).sort((a, b) => b - a);
     const list = all.filter((x) => T.histTab === 'all' || String(x.year) === String(T.histTab));
@@ -986,7 +997,6 @@ function vDrugs() {
   const al = drugAlerts();
   const intakeOne = () => { const d = S.drugs.find((x) => x.id === T.form.drug) || S.drugs[0]; if (!S.drugs.length) return '<div class="muted small">아직 약이 없어요. \'품의서 엑셀로\'를 쓰거나 오른쪽 \'새 약 추가\'로 먼저 약을 만들어 주세요.</div>'; return `<label class="f">약 이름<select id="inDrug" data-bind-form="drug">${S.drugs.map((x) => `<option value="${x.id}" ${d && x.id === d.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
     <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px"><label class="f">구입일<input id="inBuy" type="date" value="${esc(T.form.buy || ymd(now()))}" data-bind-form="buy"></label><label class="f">들어온 양 (${esc(d ? d.unit : '개')})<input id="inQty" type="text" inputmode="numeric" value="${esc(T.form.qty)}" data-bind-form="qty"></label><label class="f">유통기한 (년·월)<input id="inExp" type="month" value="${esc((T.form.exp || '').slice(0, 7))}" data-bind-form="exp"></label></div>
-    <label class="f">보관 위치 <span class="xs" style="font-weight:400">(선택)</span><input id="inLoc" type="text" value="${esc(T.form.loc)}" placeholder="예: 약장 2칸" data-bind-form="loc"></label>
     <button class="btn big" data-act="intakeOne">입고하기</button>`; };
   const intakeXls = () => `<label class="btn ghost" style="border-style:dashed;min-height:80px;flex-direction:column;cursor:pointer">품의서 엑셀 파일 고르기<span class="xs muted" style="font-weight:400">품명·규격·수량을 읽어 아래에 미리 보여 줘요</span><input id="purFile" type="file" accept=".xlsx,.xls,.csv" data-act-change="purFile" style="display:none"></label><div class="xs muted" style="line-height:1.5">학교마다 서식이 달라서, 처음 한 번만 '품명'과 '수량'이 어느 열인지 골라 주면 다음부터 기억해요.</div>${T.pur ? `<div class="note t small"><b>${esc(T.pur.file)}</b> · ${T.pur.rows.length}줄 읽음</div>` : ''}`;
   return topbar('drugs') + `<main class="wrap" style="max-width:1400px"><div class="stack">
@@ -1000,8 +1010,11 @@ function vDrugs() {
     </section>
     <section class="card stack" style="flex:999 1 640px;min-width:0"><div class="between"><h2 style="font-size:18px">재고</h2><button class="btn line" data-act="newDrug">새 약 추가</button></div>
       ${T.newDrug ? drugEditForm(T.newDrug, true) : ''}
-      <div class="scroll"><table class="t" style="min-width:760px"><thead><tr><th>약 이름</th><th style="text-align:right">남은 양</th><th>구입일 → 유통기한 (구입한 묶음별)</th><th>보관 위치</th><th>맞는 증상</th><th></th></tr></thead><tbody>
-      ${S.drugs.map((d) => { const tot = drugTotal(d); const low = d.min > 0 && tot < d.min; const lots = [...d.lots].sort((a, b) => a.exp.localeCompare(b.exp)); const locs = uniq(lots.map((l) => l.loc).filter(Boolean)); return T.editDrug === d.id ? `<tr><td colspan="6">${drugEditForm(T._draft, false)}</td></tr>` : `<tr><td><b>${esc(d.name)}</b><br><span class="xs muted">${esc(d.kind || '')}</span></td><td style="text-align:right;white-space:nowrap"><b style="font-size:16px;color:${low ? 'var(--or-d)' : 'var(--ink)'}">${tot}${esc(d.unit)}</b><br><span class="xs muted">최소 ${d.min}${esc(d.unit)}</span></td><td>${lots.length ? lots.map((l) => { const dl = daysLeft(l.exp); return `<div class="row" style="gap:8px;padding:2px 0" data-tip="${esc((l.loc ? '보관 위치 ' + l.loc + ' · ' : '') + (dl < 0 ? '기한이 지났어요' : dl + '일 남음'))}"><span>${l.buy ? `<span class="xs muted">${kbuy(l.buy)} 구입 →</span> ` : ''}<b>${kexp(l.exp)}까지</b></span><span class="xs muted">${l.qty}${esc(d.unit)}</span>${dl <= S.settings.warnDays ? `<b class="xs" style="color:${dl < 30 ? 'var(--or-d)' : 'var(--yel-d)'}">${dl < 0 ? '기한 지남' : dl + '일 남음'}</b>` : ''}<button class="link xs" data-act="lotOut" data-arg="${d.id}|${l.id}">빼기</button></div>`; }).join('') : '<span class="muted small">없음</span>'}</td><td class="${locs.length ? '' : 'muted'}">${esc(locs.join(', ') || '적지 않음')}</td><td class="small">${esc((d.cats || autoCats(d.name)).join(' · ') || '-')}</td><td><button class="link" data-act="editDrug" data-arg="${d.id}">고치기</button></td></tr>`; }).join('')}
+      <div class="scroll"><table class="t drugtab" style="min-width:820px"><thead><tr><th style="width:22%">약 이름</th><th style="text-align:center;width:90px">남은 양</th><th>구입일별 수량 · 유통기한 <span class="xs" style="font-weight:400">바로 고칠 수 있어요</span></th><th style="width:22%">증상 계통 <span class="xs" style="font-weight:400">처치 분류와 같아요</span></th></tr></thead><tbody>
+      ${S.drugs.map((d) => { const tot = drugTotal(d); const low = d.min > 0 && tot < d.min; const lots = [...d.lots].sort((a, b) => (a.buy || '').localeCompare(b.buy || '') || a.exp.localeCompare(b.exp)); return T.editDrug === d.id ? `<tr><td colspan="4">${drugEditForm(T._draft, false)}</td></tr>` : `<tr><td><b>${esc(d.name)}</b>${d.kind ? `<br><span class="xs muted">${esc(d.kind)}</span>` : ''}</td>
+        <td style="text-align:center;white-space:nowrap"><div class="xs muted">총</div><b style="font-size:20px;color:${low ? 'var(--or-d)' : 'var(--ink)'}">${tot}</b> <b>${esc(d.unit)}</b>${d.min ? `<div class="xs muted">최소 ${d.min}${esc(d.unit)}</div>` : ''}</td>
+        <td>${lots.length ? `<table class="lots"><thead><tr><th>구입일</th><th>수량</th><th>유통기한</th><th></th></tr></thead><tbody>${lots.map((l) => { const dl = daysLeft(l.exp); return `<tr><td><input type="date" value="${esc(l.buy || '')}" data-act-change="lotBuy" data-arg="${d.id}|${l.id}" aria-label="구입일"></td><td style="white-space:nowrap"><input type="number" min="0" value="${l.qty}" data-act-change="lotQty" data-arg="${d.id}|${l.id}" aria-label="수량" style="width:64px;text-align:right"> ${esc(d.unit)}</td><td style="white-space:nowrap"><input type="month" value="${esc((l.exp || '').slice(0, 7))}" data-act-change="lotExp" data-arg="${d.id}|${l.id}" aria-label="유통기한">${dl <= S.settings.warnDays ? ` <b class="xs" style="color:${dl < 30 ? 'var(--or-d)' : 'var(--yel-d)'}">${dl < 0 ? '기한 지남' : dl + '일 남음'}</b>` : ''}</td><td><button class="link xs" data-act="lotOut" data-arg="${d.id}|${l.id}">빼기</button></td></tr>`; }).join('')}</tbody></table>` : '<span class="muted small">재고 없음</span>'}</td>
+        <td><div class="chips" style="gap:4px">${(d.cats || autoCats(d.name)).map((c) => `<span class="tag t">${esc(c)}</span>`).join('') || '<span class="xs muted">계통 없음</span>'}</div><button class="link xs" style="margin-top:6px" data-act="editDrug" data-arg="${d.id}">고치기</button></td></tr>`; }).join('')}
       </tbody></table></div>
     </section>
   </div>
@@ -1015,9 +1028,9 @@ function drugEditForm(d, isNew) {
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">
   <label class="f">약 이름<input id="dName" type="text" value="${esc(d.name)}" data-bind-drug="name"></label>
   <label class="f">종류<input id="dKind" type="text" value="${esc(d.kind)}" data-bind-drug="kind"></label>
-  <label class="f">세는 단위<input id="dUnit" type="text" value="${esc(d.unit)}" data-bind-drug="unit" placeholder="개·상자·묶음"></label>
+  <label class="f">세는 단위<select id="dUnit" data-act-change="dUnit">${uniq([...UNITS, d.unit || '박스']).map((u) => `<option ${d.unit === u ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select></label>
   <label class="f">최소 수량 <span class="xs" style="font-weight:400">이보다 적으면 알려요</span><input id="dMin" type="text" inputmode="numeric" value="${esc(d.min)}" data-bind-drug="min"></label></div>
-  <div class="small b muted">맞는 증상 계통 <span style="font-weight:400">처치 칸에서 이 계통 증상을 고르면 이 약이 먼저 보여요</span></div>
+  <div class="small b muted">증상 계통 <span style="font-weight:400">보건일지 처치 칸의 '증상에 맞는 약'과 설정의 '증상에 맞는 처치·약'에 같이 쓰여요</span></div>
   <div class="chips">${SX_CATS.map((c) => { const on = (d.cats || autoCats(d.name)).includes(c); return `<button class="chip sm ${on ? 'on' : ''}" data-act="dCat" data-arg="${esc(c)}">${esc(c)}</button>`; }).join('')}</div>
   <div class="row"><button class="btn" data-act="dSave">${isNew ? '추가하기' : '저장'}</button><button class="link" data-act="dCancel">취소</button>${isNew ? '' : '<button class="link" style="color:var(--or-d)" data-act="dDelete">이 약 지우기</button>'}</div></div>`;
 }
@@ -1025,10 +1038,10 @@ function purPreview() {
   const p = T.pur; const hdr = p.aoa[p.hdr] || [];
   const colSel = (key, label) => `<label class="f">${label}<select data-act-change="purCol" data-arg="${key}"><option value="-1">없음</option>${hdr.map((h, i) => `<option value="${i}" ${p.cols[key] === i ? 'selected' : ''}>${esc(h || (i + 1) + '번째 열')}</option>`).join('')}</select></label>`;
   return `<section class="card stack" style="border:2px solid var(--teal)"><h2 style="font-size:18px">품의서에서 읽은 약 <span class="small muted" style="font-weight:400">구입일을 확인하고, 받은 상자를 보고 유통기한(년·월)을 적어 주세요</span></h2>
-  <label class="f" style="max-width:220px">구입일 <span class="xs" style="font-weight:400">이 품의서로 산 약 모두에 들어가요</span><input type="date" value="${esc(p.buy || ymd(now()))}" data-bind-pur-buy="1"></label>
+  <label class="f" style="max-width:260px">구입일 <span class="xs" style="font-weight:400">파일 이름·날짜로 자동으로 넣었어요 · 다르면 고쳐 주세요</span><input type="date" value="${esc(p.buy || ymd(now()))}" data-bind-pur-buy="1"></label>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px"><label class="f">제목 줄<select data-act-change="purHdr">${p.aoa.slice(0, 15).map((r, i) => `<option value="${i}" ${p.hdr === i ? 'selected' : ''}>${i + 1}번째 줄: ${esc(r.filter(Boolean).slice(0, 3).join(' / ').slice(0, 30))}</option>`).join('')}</select></label>${colSel('name', '품명 열')}${colSel('spec', '규격 열')}${colSel('qty', '수량 열')}</div>
-  <div class="scroll"><table class="t" style="min-width:920px"><thead><tr><th></th><th>품의서 품명 · 규격</th><th style="text-align:right">품의서 수량</th><th>약 목록과 짝</th><th style="text-align:right">들어갈 양</th><th>유통기한 (년·월)</th><th>보관 위치 (선택)</th></tr></thead><tbody>
-  ${p.rows.map((r, i) => { const d = S.drugs.find((x) => x.id === r.match); return `<tr><td><input type="checkbox" ${r.use ? 'checked' : ''} data-act="purUse" data-arg="${i}" aria-label="이 줄 넣기" style="width:18px;height:18px;accent-color:var(--teal)"></td><td><b>${esc(r.item)}</b><br><span class="xs muted">${esc(r.spec)}</span></td><td style="text-align:right">${esc(r.qtyRaw)}</td><td><select data-act-change="purMatch" data-arg="${i}"><option value="__new" ${r.match === '__new' ? 'selected' : ''}>새 약으로 추가</option>${S.drugs.map((x) => `<option value="${x.id}" ${r.match === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></td><td style="text-align:right;white-space:nowrap"><input type="text" inputmode="numeric" value="${r.into}" data-bind-pur="${i}|into" style="width:70px;text-align:right"> ${esc(d ? d.unit : r.unit)}</td><td><input type="month" value="${esc(r.exp)}" data-bind-pur="${i}|exp" style="border-color:${r.exp || !r.use ? 'var(--line)' : 'var(--or)'}"></td><td><input type="text" value="${esc(r.loc)}" placeholder="예: 약장 2칸" data-bind-pur="${i}|loc" style="width:130px"></td></tr>`; }).join('')}
+  <div class="scroll"><table class="t" style="min-width:920px"><thead><tr><th></th><th>품의서 품명 · 규격</th><th style="text-align:right">품의서 수량</th><th>약 목록과 짝</th><th style="text-align:right">들어갈 양</th><th>유통기한 (년·월)</th></tr></thead><tbody>
+  ${p.rows.map((r, i) => { const d = S.drugs.find((x) => x.id === r.match); return `<tr><td><input type="checkbox" ${r.use ? 'checked' : ''} data-act="purUse" data-arg="${i}" aria-label="이 줄 넣기" style="width:18px;height:18px;accent-color:var(--teal)"></td><td><b>${esc(r.item)}</b><br><span class="xs muted">${esc(r.spec)}</span></td><td style="text-align:right">${esc(r.qtyRaw)}</td><td><select data-act-change="purMatch" data-arg="${i}"><option value="__new" ${r.match === '__new' ? 'selected' : ''}>새 약으로 추가</option>${S.drugs.map((x) => `<option value="${x.id}" ${r.match === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></td><td style="text-align:right;white-space:nowrap"><input type="text" inputmode="numeric" value="${r.into}" data-bind-pur="${i}|into" style="width:70px;text-align:right"> ${esc(d ? d.unit : r.unit)}</td><td><input type="month" value="${esc(r.exp)}" data-bind-pur="${i}|exp" style="border-color:${r.exp || !r.use ? 'var(--line)' : 'var(--or)'}"></td></tr>`; }).join('')}
   </tbody></table></div>
   <div class="between" style="align-items:center"><div class="small b" style="color:var(--or-d)">${p.rows.filter((r) => r.use && !r.exp).length ? '유통기한을 적지 않은 줄이 ' + p.rows.filter((r) => r.use && !r.exp).length + '개 있어요' : ''}</div><div class="row"><button class="btn ghost" data-act="purCancel">취소</button><button class="btn" data-act="purImport">${p.rows.filter((r) => r.use).length}가지 한꺼번에 입고</button></div></div></section>`;
 }
@@ -1157,10 +1170,12 @@ function vConfig() {
     <div class="row" style="flex-wrap:nowrap"><input id="sxNew" type="text" placeholder="더할 증상" style="flex:1" data-enter="sxItemAdd"><button class="btn line" data-act="sxItemAdd">더하기</button></div></div>
     <button class="link small" style="align-self:flex-start;color:var(--muted)" data-act="sxReset">처음 목록으로 되돌리기</button>
   </section>
-  <section class="card stack" style="flex:999 1 560px;min-width:0"><h2 style="font-size:19px">증상에 맞는 처치 <span class="small muted" style="font-weight:400">고른 증상의 계통에 따라 처치 칸 맨 위에 먼저 보여요</span></h2>
+  <section class="card stack" style="flex:999 1 560px;min-width:0"><h2 style="font-size:19px">증상에 맞는 처치·약 <span class="small muted" style="font-weight:400">고른 증상의 계통에 따라 처치 칸 맨 위에 먼저 보여요</span></h2>
     <div class="chips">${SX_CATS.map((c) => `<button class="chip ${cbc === c ? 'on' : ''}" data-act="cbCatSet" data-arg="${esc(c)}">${esc(c)}</button>`).join('')}</div>
     <div class="note g stack"><b>${esc(cbc)}</b><div class="chips">${((S.careByCat || CARE_BY_CAT)[cbc] || []).map((t, i) => `<span class="tag t">${esc(t)} <button class="link xs" aria-label="${esc(t)} 지우기" data-act="cbDel" data-arg="${i}" style="padding:0 0 0 4px">×</button></span>`).join('') || '<span class="xs muted">비어 있어요</span>'}</div>
-    <div class="row" style="flex-wrap:nowrap"><input id="cbNew" type="text" placeholder="더할 처치" style="flex:1" data-enter="cbAdd"><button class="btn line" data-act="cbAdd">더하기</button></div></div>
+    <div class="row" style="flex-wrap:nowrap"><input id="cbNew" type="text" placeholder="더할 처치" style="flex:1" data-enter="cbAdd"><button class="btn line" data-act="cbAdd">더하기</button></div>
+    <div class="small b" style="margin-top:6px">${esc(cbc)}에 맞는 약 <span class="xs muted" style="font-weight:400">눌러서 넣고 빼요 · 약품·재고의 '증상 계통'과 같아요</span></div>
+    <div class="chips" style="gap:6px">${S.drugs.length ? S.drugs.map((d) => { const on = (d.cats || autoCats(d.name)).includes(cbc); return `<button class="chip sm drug ${on ? 'on' : ''}" aria-pressed="${on}" data-act="cbDrug" data-arg="${d.id}">${esc(d.name)}</button>`; }).join('') : '<span class="xs muted">약품·재고에 약이 없어요</span>'}</div></div>
   </section>
   <section class="card stack" style="flex:1 1 400px;min-width:0"><h2 style="font-size:19px">자주 쓰는 처치</h2><div class="small muted">처치 및 처방 칸 맨 위에 보여요. 약은 약품·재고에서 관리해요.</div>
     <div class="chips">${careQuick().map((c, i) => `<span class="tag t">${esc(c)} <button class="link xs" aria-label="${esc(c)} 지우기" data-act="cqDel" data-arg="${i}" style="padding:0 0 0 4px">×</button></span>`).join('')}</div>
@@ -1268,7 +1283,7 @@ function yearBook(y, visits, roster, noPhone) {
   const mat = Object.fromEntries(CATS.map((c) => [c, Array(12).fill(0)])); done.forEach((v) => { mat[catOf(v)][mIndex(v.at)]++; });
   const statRows = [['계통', ...MONTHS, '합계']].concat(CATS.map((c) => [c, ...mat[c], sum(mat[c])])).concat([['합계', ...MONTHS.map((_, i) => sum(CATS.map((c) => mat[c][i]))), done.length]]);
   const drugRows = [['날짜', '시각', '학년', '반', '번호', '이름', '약', '양']]; done.forEach((v) => (v.drugs || []).forEach((d) => { const s = v.snap || {}; drugRows.push([kdate(v.at), hm(v.at), s.grade, s.cls, s.num, s.name, d.name, d.qty ? d.qty + (d.unit || '') : '']); }));
-  const stockRows = [['약 이름', '종류', '남은 양', '단위', '유통기한(묶음별)', '보관 위치']].concat(S.drugs.map((d) => [d.name, d.kind, drugTotal(d), d.unit, d.lots.map((l) => kexp(l.exp) + ' ' + l.qty + d.unit).join(' / '), uniq(d.lots.map((l) => l.loc).filter(Boolean)).join(', ')]));
+  const stockRows = [['약 이름', '규격', '총 남은 양', '단위', '구입일별 수량 · 유통기한', '증상 계통']].concat(S.drugs.map((d) => [d.name, d.kind, drugTotal(d), d.unit, d.lots.map((l) => `${l.buy ? kbuy(l.buy) + ' 구입 ' : ''}${l.qty}${d.unit} (${kexp(l.exp)}까지)`).join(' / '), (d.cats || autoCats(d.name)).join(', ')]));
   const sheets = { '전체 이용 기록': rows, '학생별 방문 횟수': perRows, '월별·계통별 통계': statRows, '투약 기록': drugRows, '약 재고': stockRows };
   return sheets;
 }
@@ -1313,7 +1328,7 @@ function buildPurRows() {
     const sp = spec >= 0 ? String(r[spec] ?? '').trim() : '';
     const d = matchDrug(item);
     // 품의서 수량(개)을 그대로 상자·묶음 수로 넣어요
-    p.rows.push({ item, spec: sp, qtyRaw, match: d ? d.id : '__new', into: Math.round(qn), unit: d ? d.unit : '개', exp: '', loc: '', use: true });
+    p.rows.push({ item, spec: sp, qtyRaw, match: d ? d.id : '__new', into: Math.round(qn), unit: d ? d.unit : autoUnit(item), exp: '', loc: '', use: true });
   });
 }
 function deduct(d, qty, note) {
@@ -1436,6 +1451,7 @@ const A = {
   spDel: async (id) => { const x = (S.special || []).find((y) => y.id === id); if (!x) return; const st = student(x.sid) || x.snap || {}; if (!(await ask('요보호 등록을 지울까요?', `<b>${esc(st.name || '')}</b> 학생의 '${esc(x.disease)}' 기록을 지워요.`, '지우기', true))) return; S.special = S.special.filter((y) => y.id !== id); save(); render(); },
   // 설정: 계통별 처치
   cbCatSet: (c) => { T.cbCat = c; render(); },
+  cbDrug: (id) => { const d = S.drugs.find((x) => x.id === id); if (!d) return; const c = T.cbCat || SX_CATS[0]; d.cats = d.cats || autoCats(d.name); d.cats = d.cats.includes(c) ? d.cats.filter((x) => x !== c) : [...d.cats, c]; save(); render(); },
   cbAdd: () => { const i = document.getElementById('cbNew'); const t = (i.value || '').trim(); if (!t) return; const c = T.cbCat || SX_CATS[0]; S.careByCat = S.careByCat || JSON.parse(JSON.stringify(CARE_BY_CAT)); S.careByCat[c] = uniq([...(S.careByCat[c] || []), t]); save(); render(); },
   cbDel: (i) => { const c = T.cbCat || SX_CATS[0]; S.careByCat = S.careByCat || JSON.parse(JSON.stringify(CARE_BY_CAT)); S.careByCat[c].splice(Number(i), 1); save(); render(); },
   openAdd: () => { T.histPop = null; T.pop = T.pop && T.pop.kind === 'add' ? null : { kind: 'add', grade: null, cls: null }; render(); },
@@ -1489,14 +1505,14 @@ const A = {
   doPrint: () => { try { window.print(); } catch (e) { toast('이 화면에서는 인쇄할 수 없어요'); } },
   // 약품
   intakeMode: (a) => { T.intake = a; render(); },
-  intakeOne: () => { const d = S.drugs.find((x) => x.id === T.form.drug) || S.drugs[0]; const q = parseInt(T.form.qty, 10); if (!d || !q || !T.form.exp) { toast('양과 유통기한을 적어 주세요'); return; } const buy = T.form.buy || ymd(now()); const exp = monthEnd(T.form.exp); d.lots.push({ id: uid(), buy, exp, qty: q, loc: T.form.loc.trim() }); S.stockLog.unshift({ at: now(), did: d.id, name: d.name, delta: q, qtyText: q + d.unit, note: `입고 · ${kbuy(buy)} 구입 · ${kexp(exp)}까지${T.form.loc ? ' · ' + T.form.loc : ''}` }); T.form.qty = ''; T.form.loc = ''; save(); render(); toast(`${d.name} ${q}${d.unit} 입고했어요`); },
+  intakeOne: () => { const d = S.drugs.find((x) => x.id === T.form.drug) || S.drugs[0]; const q = parseInt(T.form.qty, 10); if (!d || !q || !T.form.exp) { toast('양과 유통기한을 적어 주세요'); return; } const buy = T.form.buy || ymd(now()); const exp = monthEnd(T.form.exp); d.lots.push({ id: uid(), buy, exp, qty: q, loc: '' }); S.stockLog.unshift({ at: now(), did: d.id, name: d.name, delta: q, qtyText: q + d.unit, note: `입고 · ${kbuy(buy)} 구입 · ${kexp(exp)}까지` }); T.form.qty = ''; save(); render(); toast(`${d.name} ${q}${d.unit} 입고했어요`); },
   lotOut: async (a) => { const [did, lid] = a.split('|'); const d = S.drugs.find((x) => x.id === did); const l = d && d.lots.find((x) => x.id === lid); if (!l) return; const v = await ask('빼기', `다 쓰거나 버린 양을 빼요. ${esc(d.name)} ${kexp(l.exp)}까지 묶음에서 뺄 양을 적어 주세요 (지금 ${l.qty}${esc(d.unit)}). 다 빼려면 그대로 두세요.`, '빼기', true, { ph: String(l.qty), mode: 'numeric' }); if (v === null) return; const q = Math.min(l.qty, parseInt(v, 10) || l.qty); l.qty -= q; d.lots = d.lots.filter((x) => x.qty > 0); S.stockLog.unshift({ at: now(), did: d.id, name: d.name, delta: -q, qtyText: q + d.unit, note: '빼기 · ' + kexp(l.exp) + '까지 묶음' }); save(); render(); },
-  newDrug: () => { T.newDrug = { id: uid(), name: '', kind: '', unit: '개', min: 0, counted: false, syms: [], lots: [] }; T.editDrug = null; render(); },
+  newDrug: () => { T.newDrug = { id: uid(), name: '', kind: '', unit: '박스', min: 0, counted: false, syms: [], lots: [] }; T.editDrug = null; render(); },
   editDrug: (id) => { T.editDrug = id; T.newDrug = null; T._draft = JSON.parse(JSON.stringify(S.drugs.find((d) => d.id === id))); render(); },
   dCounted: () => { const d = T.newDrug || T._draft; d.counted = !d.counted; },
   dCat: (c) => { const d = T.newDrug || T._draft; d.cats = d.cats || autoCats(d.name); d.cats = d.cats.includes(c) ? d.cats.filter((x) => x !== c) : [...d.cats, c]; render(); },
   dSym: (s) => { const d = T.newDrug || T._draft; d.syms = d.syms.includes(s) ? d.syms.filter((x) => x !== s) : [...d.syms, s]; syncDraftView(); },
-  dSave: () => { const d = T.newDrug || T._draft; if (!d.name.trim()) { toast('약 이름을 적어 주세요'); return; } d.min = parseInt(d.min, 10) || 0; if (!d.cats) d.cats = autoCats(d.name); if (T.newDrug) S.drugs.push(d); else { const i = S.drugs.findIndex((x) => x.id === d.id); S.drugs[i] = d; } T.newDrug = null; T.editDrug = null; save(); render(); },
+  dSave: () => { const d = T.newDrug || T._draft; if (!d.name.trim()) { toast('약 이름을 적어 주세요'); return; } d.min = parseInt(d.min, 10) || 0; if (!d.cats) d.cats = autoCats(d.name); if (!d.unit) d.unit = autoUnit(d.name); if (T.newDrug) S.drugs.push(d); else { const i = S.drugs.findIndex((x) => x.id === d.id); S.drugs[i] = d; } T.newDrug = null; T.editDrug = null; save(); render(); },
   dCancel: () => { T.newDrug = null; T.editDrug = null; render(); },
   dDelete: async () => { const d = T._draft; const ok = await ask('이 약을 지울까요?', `${esc(d.name)}와 남은 재고 기록이 목록에서 사라져요. 지난 처치 기록에 적힌 약 이름은 그대로 남아요.`, '지우기', true); if (!ok) return; S.drugs = S.drugs.filter((x) => x.id !== d.id); T.editDrug = null; save(); render(); },
   purUse: (i) => { T.pur.rows[i].use = !T.pur.rows[i].use; render(); },
@@ -1505,7 +1521,7 @@ const A = {
     const rows = T.pur.rows.filter((r) => r.use);
     if (rows.some((r) => !r.exp)) { toast('유통기한을 모두 적어 주세요'); return; }
     const buy = T.pur.buy || ymd(now());
-    rows.forEach((r) => { let d = S.drugs.find((x) => x.id === r.match); if (!d) { d = { id: uid(), name: r.item, kind: r.spec || '', unit: r.unit || '개', min: 0, counted: false, cats: autoCats(r.item), syms: [], lots: [] }; S.drugs.push(d); } const q = parseInt(r.into, 10) || 0; if (!q) return; const exp = monthEnd(r.exp); d.lots.push({ id: uid(), buy, exp, qty: q, loc: r.loc }); S.stockLog.unshift({ at: now(), did: d.id, name: d.name, delta: q, qtyText: q + d.unit, note: `품의서 입고 · ${kbuy(buy)} 구입 · ${kexp(exp)}까지${r.loc ? ' · ' + r.loc : ''}` }); });
+    rows.forEach((r) => { let d = S.drugs.find((x) => x.id === r.match); if (!d) { d = { id: uid(), name: r.item, kind: r.spec || '', unit: r.unit || autoUnit(r.item), min: 0, counted: false, cats: autoCats(r.item), syms: [], lots: [] }; S.drugs.push(d); } const q = parseInt(r.into, 10) || 0; if (!q) return; const exp = monthEnd(r.exp); d.lots.push({ id: uid(), buy, exp, qty: q, loc: r.loc }); S.stockLog.unshift({ at: now(), did: d.id, name: d.name, delta: q, qtyText: q + d.unit, note: `품의서 입고 · ${kbuy(buy)} 구입 · ${kexp(exp)}까지` }); });
     S.settings.purMap = { hdrText: (T.pur.aoa[T.pur.hdr] || []).join('|'), cols: T.pur.cols }; T.pur = null; save(); render(); toast(`${rows.length}가지를 입고했어요. 맞는 증상 계통은 약 이름으로 짐작해 넣었어요 · '고치기'에서 바꿀 수 있어요`);
   },
   // 통계
@@ -1550,15 +1566,24 @@ const CH = {
   printDate: (el) => { T.printDate = el.value || ymd(now()); render(); },
   symCat: (el) => { S.symCat[el.dataset.arg] = el.value; save(); },
   spSet: (el) => { const k = el.dataset.arg; T.sp[k] = el.value; if (k === 'grade') { T.sp.cls = ''; T.sp.sid = ''; } if (k === 'cls') T.sp.sid = ''; render(); },
+  dUnit: (el) => { (T.newDrug || T._draft).unit = el.value; },
+  lotQty: (el) => { const [did, lid] = el.dataset.arg.split('|'); const d = S.drugs.find((x) => x.id === did); const l = d && d.lots.find((x) => x.id === lid); if (!l) return; const q = Math.max(0, parseInt(el.value, 10) || 0); const diff = q - l.qty; if (!diff) return; l.qty = q; S.stockLog.unshift({ at: now(), did: d.id, name: d.name, delta: diff, qtyText: Math.abs(diff) + d.unit, note: `수량 고침 · ${kbuy(l.buy)} 구입 묶음` }); if (!q) d.lots = d.lots.filter((x) => x.id !== lid); save(); render(); },
+  lotExp: (el) => { const [did, lid] = el.dataset.arg.split('|'); const d = S.drugs.find((x) => x.id === did); const l = d && d.lots.find((x) => x.id === lid); if (!l || !el.value) return; l.exp = monthEnd(el.value); save(); render(); },
+  lotBuy: (el) => { const [did, lid] = el.dataset.arg.split('|'); const d = S.drugs.find((x) => x.id === did); const l = d && d.lots.find((x) => x.id === lid); if (!l || !el.value) return; l.buy = el.value; save(); render(); },
   vTime: (el) => { const [vid, k] = el.dataset.arg.split('|'); const v = S.visits.find((x) => x.id === vid); if (!v) return; if (!el.value) { if (k === 'out') { delete v.doneAt; save(); render(); } return; } const [h, m] = el.value.split(':').map(Number); const d = new Date(v.at); d.setHours(h, m, 0, 0); if (k === 'in') v.calledAt = d.getTime(); else v.doneAt = d.getTime(); save(); render(); },
   purCol: (el) => { T.pur.cols[el.dataset.arg] = Number(el.value); buildPurRows(); render(); },
   purHdr: (el) => { T.pur.hdr = Number(el.value); guessPurCols(); buildPurRows(); render(); },
   purMatch: (el) => { const r = T.pur.rows[Number(el.dataset.arg)]; r.match = el.value; const d = S.drugs.find((x) => x.id === el.value); if (d) r.unit = d.unit; render(); },
-  purFile: async (el) => { const f = el.files[0]; if (!f) return; try { const aoa = await readTable(f); T.pur = { file: f.name, aoa, hdr: Math.max(0, aoa.findIndex((r) => r.some((c) => /품\s*명|품\s*목|^내\s*용$/.test(String(c).trim())))), cols: {}, rows: [] }; guessPurCols(); buildPurRows(); render(); } catch (e) { toast(e.message || '파일을 읽지 못했어요'); } },
+  purFile: async (el) => { const f = el.files[0]; if (!f) return; try { const aoa = await readTable(f); T.pur = { file: f.name, buy: buyFromFile(f), aoa, hdr: Math.max(0, aoa.findIndex((r) => r.some((c) => /품\s*명|품\s*목|^내\s*용$/.test(String(c).trim())))), cols: {}, rows: [] }; guessPurCols(); buildPurRows(); render(); } catch (e) { toast(e.message || '파일을 읽지 못했어요'); } },
   spFile: async (el) => { const f = el.files[0]; if (!f) return; try { T.spImport = parseSpecial(await readTable(f)); render(); } catch (e) { toast(e.message || '파일을 읽지 못했어요'); } el.value = ''; },
   rosterFile: async (el) => { const f = el.files[0]; if (!f) return; try { T.rosterPreview = parseRoster(await readTable(f)); render(); } catch (e) { toast(e.message || '파일을 읽지 못했어요'); } },
   restore: async (el) => { const f = el.files[0]; if (!f) return; try { const s = JSON.parse(await f.text()); if (!s.school) throw new Error(); const ok = await ask('백업 파일로 되살릴까요?', '연결된 모든 기기의 자료가 백업 파일 내용으로 바뀌어요.', '되살리기', true); if (!ok) return; S = Object.assign(blankState(), s); save(); render(); toast('되살렸어요'); } catch (e) { toast('똑똑! 백업 파일이 아니에요'); } }
 };
+function buyFromFile(f) {
+  const m = String(f.name || '').match(/(?:^|[^0-9])(20)?(\d{2})(\d{2})(\d{2})(?:[^0-9]|$)/);
+  if (m) { const y = 2000 + Number(m[2]), mo = Number(m[3]), d = Number(m[4]); if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`; }
+  return ymd(f.lastModified || now());
+}
 function guessPurCols() {
   const p = T.pur; const hdr = (p.aoa[p.hdr] || []).map((c) => String(c).replace(/\s/g, ''));
   const saved = S.settings.purMap && S.settings.purMap.hdrText === (p.aoa[p.hdr] || []).join('|') ? S.settings.purMap.cols : null;
@@ -1589,6 +1614,7 @@ document.addEventListener('input', (e) => {
   if (d.bindSp) { T.sp[d.bindSp] = el.value; return; }
   if (d.sxp) { const i = d.sxp.indexOf('|'); const v = S.visits.find((x) => x.id === d.sxp.slice(0, i)); if (v) { v.sxp = v.sxp || {}; v.sxp[d.sxp.slice(i + 1)] = el.value; save(); const cell = document.querySelector(`[data-cell="${v.id}|sx"]`); if (cell) cell.querySelectorAll('.cv').forEach((n, k) => { const x = v.sx[k]; if (x && n.firstChild) n.firstChild.textContent = sxLabel(v, x); }); } return; }
   if (d.vmemo) { const v = S.visits.find((x) => x.id === d.vmemo); if (v) { v.memo = el.value; save(); } return; }
+  if (d.histQ) { T.histQ = el.value; const box = document.getElementById('histFound'); if (box) box.innerHTML = histFound(el.value); return; }
   if (d.bindRoot) { T[d.bindRoot] = el.value; if (d.live) render(); return; }
   if (d.bindForm) { T.form[d.bindForm] = el.value; if (d.bindForm === 'drug') render(); return; }
   if (d.bindDrug) { (T.newDrug || T._draft)[d.bindDrug] = el.value; return; }
