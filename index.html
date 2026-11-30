@@ -334,6 +334,8 @@ const COMMON_CARE = ['체온 측정', '침대 안정', '담임 연락', '보호�
 const RESULTS = [['back', '교실 복귀'], ['restback', '안정 후 복귀'], ['early', '조퇴(보호자 인계)'], ['hospital', '병원 진료 권고'], ['transfer', '병원 이송']];
 const RESULT_LABEL = Object.fromEntries(RESULTS);
 const SINCE = [['now', '방금'], ['today', '오늘 아침부터'], ['before', '어제부터']];
+const OLD_PERIODS_SIG = '1|09:00|09:40,2|09:50|10:30,3|10:50|11:30,4|11:40|12:20,L|12:20|13:20,5|13:20|14:00,6|14:10|14:50';
+const periodsSig = (ps) => (ps || []).map((p) => `${p.key}|${p.start}|${p.end}`).join(',');
 const DEFAULT_PERIODS = [
   { key: '1', label: '1교시', start: '09:00', end: '09:45' }, { key: '2', label: '2교시', start: '09:55', end: '10:40' }, { key: '3', label: '3교시', start: '10:50', end: '11:35' },
   { key: '4', label: '4교시', start: '11:45', end: '12:30' }, { key: 'L', label: '점심', start: '12:30', end: '13:30' }, { key: '5', label: '5교시', start: '13:30', end: '14:15' },
@@ -1160,7 +1162,8 @@ function vPrint() {
 function vSched() {
   const days = [1, 2, 3, 4, 5];
   return topbar('sched') + `<main class="wrap" style="max-width:1400px"><div class="stack">
-  <div><h1 style="font-size:26px;font-weight:900">보건쌤 일정</h1><div class="small muted">보건 선생님이 수업이나 출장으로 자리를 비우는 시간을 적어 두면, 그 시간에 학생 화면이 접수를 닫고 선생님이 계신 곳을 알려 줘요.</div></div>
+  <div class="between" style="align-items:flex-end"><div><h1 style="font-size:26px;font-weight:900">보건쌤 일정</h1><div class="small muted">보건 선생님이 수업이나 출장으로 자리를 비우는 시간을 적어 두면, 그 시간에 학생 화면이 접수를 닫고 선생님이 계신 곳을 알려 줘요.</div></div>
+  <div class="row"><button class="btn line sm" data-act="perAdd">+ 교시 더하기</button><button class="btn line sm" data-act="perDel" ${S.periods.length > 1 ? '' : 'disabled'}>마지막 교시 빼기</button><button class="link small" data-act="perReset">기본 시간표로 (45분·7교시)</button></div></div>
   <section class="card stack" style="flex:999 1 640px;min-width:0"><div class="between"><h2 style="font-size:19px">수업 시간표 · 바깥 화면 위치</h2><span class="small muted">칸에 장소를 적으면 그 시간에 학생 화면이 접수를 닫고 위치만 보여 줘요. 비우면 보건실이에요.</span></div>
     <div class="scroll"><table class="t" style="min-width:640px"><thead><tr><th>시간</th>${days.map((d) => `<th>${WD[d]}</th>`).join('')}</tr></thead><tbody>
     ${S.periods.map((p, pi) => `<tr><td style="white-space:nowrap"><input type="text" value="${esc(p.label)}" data-bind-period="${pi}|label" aria-label="시간 이름" style="width:70px;height:36px"><div class="row" style="gap:4px;margin-top:4px"><input type="time" value="${p.start}" data-bind-period="${pi}|start" aria-label="${esc(p.label)} 시작" style="height:34px;padding:0 6px"><input type="time" value="${p.end}" data-bind-period="${pi}|end" aria-label="${esc(p.label)} 끝" style="height:34px;padding:0 6px"></div></td>${days.map((d) => `<td><input type="text" value="${esc((S.schedule[d] || {})[p.key] || '')}" placeholder="보건실" data-bind-sched="${d}|${p.key}" aria-label="${WD[d]} ${esc(p.label)} 장소" style="width:100%;height:40px;${(S.schedule[d] || {})[p.key] ? 'background:var(--or-s);border-color:var(--or-l)' : ''}"></td>`).join('')}</tr>`).join('')}
@@ -1494,6 +1497,9 @@ const A = {
   cbDrug: (id) => { const d = S.drugs.find((x) => x.id === id); if (!d) return; const c = T.cbCat || SX_CATS[0]; d.cats = d.cats || autoCats(d.name); d.cats = d.cats.includes(c) ? d.cats.filter((x) => x !== c) : [...d.cats, c]; save(); render(); },
   cbAdd: () => { const i = document.getElementById('cbNew'); const t = (i.value || '').trim(); if (!t) return; const c = T.cbCat || SX_CATS[0]; S.careByCat = S.careByCat || JSON.parse(JSON.stringify(CARE_BY_CAT)); S.careByCat[c] = uniq([...(S.careByCat[c] || []), t]); save(); render(); },
   cbDel: (i) => { const c = T.cbCat || SX_CATS[0]; S.careByCat = S.careByCat || JSON.parse(JSON.stringify(CARE_BY_CAT)); S.careByCat[c].splice(Number(i), 1); save(); render(); },
+  perAdd: () => { const last = S.periods[S.periods.length - 1]; const toMin = (t) => { const [h, m] = String(t || '15:00').split(':').map(Number); return h * 60 + m; }; const fmt = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; const st = toMin(last ? last.end : '15:00') + 10; const n = S.periods.filter((p) => /^\d+$/.test(p.key)).length + 1; let key = String(n); while (S.periods.some((p) => p.key === key)) key += '+'; S.periods.push({ key, label: n + '교시', start: fmt(st), end: fmt(st + 45) }); save(); render(); },
+  perDel: async () => { const p = S.periods[S.periods.length - 1]; if (!p || !(await ask(`${esc(p.label)}을 뺄까요?`, '그 시간에 적어 둔 장소도 함께 지워져요.', '빼기', true))) return; S.periods.pop(); save(); render(); },
+  perReset: async () => { if (!(await ask('기본 시간표로 바꿀까요?', '1~7교시 · 45분 수업 · 10분 쉬는 시간 · 점심 12:30~13:30으로 시간이 바뀌어요. 칸에 적어 둔 장소는 그대로예요.', '바꾸기'))) return; S.periods = JSON.parse(JSON.stringify(DEFAULT_PERIODS)); save(); render(); },
   logOpen: (k) => { T.logOpen = T.logOpen === k ? null : k; render(); },
   dcToggle: (a, el) => { const i = a.indexOf('|'); const did = a.slice(0, i), c = a.slice(i + 1); const dr = ddraft(did); const d = S.drugs.find((x) => x.id === did); dr.cats = dr.cats || [...(d.cats || autoCats(d.name))]; dr.cats = dr.cats.includes(c) ? dr.cats.filter((x) => x !== c) : [...dr.cats, c]; el.classList.toggle('on', dr.cats.includes(c)); el.setAttribute('aria-pressed', dr.cats.includes(c)); ddirty(did); },
   catAll: (did) => { T.catAll = did; const keep = T.dd && T.dd[did]; render(); if (keep) restoreDraft(did); },
@@ -1733,6 +1739,7 @@ window.KNOCK = {
   KEY,
   booted: () => BOOTED,
   boot: () => { if (BOOTED) return; BOOTED = true;
+    if (periodsSig(S.periods) === OLD_PERIODS_SIG) { S.periods = JSON.parse(JSON.stringify(DEFAULT_PERIODS)); save(); }
     try { if (DEMO && localStorage.getItem('knock.demo.auto') === '1') { localStorage.removeItem('knock.demo.auto'); S = sampleData('햇살중학교'); save(); } } catch (e) {}
     const strip = (list) => { let n = 0; (list || []).forEach((st) => { if (st.guardians) { delete st.guardians; n++; } }); return n; };
     if (strip(S.roster) + (S.archives || []).reduce((a, ar) => a + strip(ar.roster), 0)) save(); if (!location.hash) location.hash = 'start'; kioskGate(); render(); },
