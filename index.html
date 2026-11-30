@@ -110,6 +110,9 @@ table.log .cell.on{outline:2px solid var(--teal);outline-offset:-2px;background:
 .unitsel{display:inline-block;width:auto;height:30px;padding:0 4px;margin-left:4px;font-size:14px;font-weight:700}
 .chip.xs-chip{min-height:30px;padding:0 10px;font-size:13px}
 tr.dirty>td{background:#FFFBEA}
+table.drugtab td{vertical-align:middle;padding-top:6px;padding-bottom:6px}
+table.drugtab tr.dfirst>td{border-top:2px solid var(--line)}
+table.drugtab input{height:38px;padding:0 8px;font-size:14px;width:auto}
 .btn.pulse{box-shadow:0 0 0 3px #F5C04288}
 table.lots{border-collapse:collapse;font-size:14px}
 table.lots th{font-size:12px;color:var(--muted);font-weight:500;padding:0 8px 2px 0;text-align:left;background:none;border:0}
@@ -1004,7 +1007,7 @@ function vDrugs() {
     <button class="btn big" data-act="intakeOne">입고하기</button>`; };
   const intakeXls = () => `<label class="btn ghost" style="border-style:dashed;min-height:80px;flex-direction:column;cursor:pointer">품의서 엑셀 파일 고르기<span class="xs muted" style="font-weight:400">품명·규격·수량을 읽어 아래에 미리 보여 줘요</span><input id="purFile" type="file" accept=".xlsx,.xls,.csv" data-act-change="purFile" style="display:none"></label><div class="xs muted" style="line-height:1.5">학교마다 서식이 달라서, 처음 한 번만 '품명'과 '수량'이 어느 열인지 골라 주면 다음부터 기억해요.</div>${T.pur ? `<div class="note t small"><b>${esc(T.pur.file)}</b> · ${T.pur.rows.length}줄 읽음</div>` : ''}`;
   return topbar('drugs') + `<main class="wrap" style="max-width:1400px"><div class="stack">
-  <div class="between" style="align-items:flex-end"><div><h1 style="font-size:26px;font-weight:900">약품 입고와 재고</h1><div class="small muted">표에서 단위·구입일·수량·유통기한·증상 계통을 바로 고치고 줄 끝의 <b>수정</b>을 누르면 저장돼요.</div></div>
+  <div class="between" style="align-items:flex-end"><div><h1 style="font-size:26px;font-weight:900">약품 입고와 재고</h1><div class="small muted">표에서 단위·구입일·수량·유통기한을 바로 고치고 <b>수정</b>을 누르면 저장돼요. 다 쓰거나 버린 묶음은 수량을 0으로 고쳐요. 약의 증상 계통은 설정 → 증상에 맞는 처치·약에서 정해요.</div></div>
   <label class="row small" style="gap:6px"><span class="muted">유통기한 알림</span><select id="warnSel" data-act-change="setWarn">${[30, 60, 90].map((d) => `<option value="${d}" ${Number(S.settings.warnDays) === d ? 'selected' : ''}>${d}일 전</option>`).join('')}</select></label></div>
   ${al.length ? `<div class="row" style="align-items:stretch">${al.map((a) => `<div class="note ${a.kind === 'low' ? 'or' : 'y'}" style="flex:1 1 280px"><div class="xs b">${a.kind === 'low' ? '재고 부족' : a.kind === 'expired' ? '유통기한 지남' : '유통기한 임박'}</div><div class="b" style="color:var(--ink)">${esc(a.text)}</div></div>`).join('')}</div>` : '<div class="note t small">유통기한이 다가오거나 모자란 약이 없어요</div>'}
   <div class="cols">
@@ -1014,12 +1017,19 @@ function vDrugs() {
     </section>
     <section class="card stack" style="flex:999 1 640px;min-width:0"><div class="between"><h2 style="font-size:18px">재고</h2><button class="btn line" data-act="newDrug">새 약 추가</button></div>
       ${T.newDrug ? drugEditForm(T.newDrug, true) : ''}
-      <div class="scroll"><table class="t drugtab" style="min-width:820px"><thead><tr><th style="width:20%">약 이름</th><th style="text-align:center;width:100px">남은 양 · 단위</th><th>구입일별 수량 · 유통기한</th><th style="width:20%">증상 계통 <span class="xs" style="font-weight:400">처치 분류와 같아요</span></th><th style="width:80px"></th></tr></thead><tbody>
-      ${S.drugs.map((d) => { const tot = drugTotal(d); const low = d.min > 0 && tot < d.min; const lots = [...d.lots].sort((a, b) => (a.buy || '').localeCompare(b.buy || '') || a.exp.localeCompare(b.exp)); const cats = d.cats || autoCats(d.name); return T.editDrug === d.id ? `<tr><td colspan="5">${drugEditForm(T._draft, false)}</td></tr>` : `<tr data-drow="${d.id}"><td><b>${esc(d.name)}</b>${d.kind ? `<br><span class="xs muted">${esc(d.kind)}</span>` : ''}</td>
-        <td style="text-align:center;white-space:nowrap"><div class="xs muted">총</div><b style="font-size:20px;color:${low ? 'var(--or-d)' : 'var(--ink)'}">${tot}</b><select class="unitsel" aria-label="${esc(d.name)} 단위" data-dd="${d.id}||unit">${uniq([...UNITS, d.unit || '박스']).map((u) => `<option ${d.unit === u ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select>${d.min ? `<div class="xs muted">최소 ${d.min}${esc(d.unit)}</div>` : ''}</td>
-        <td>${lots.length ? `<table class="lots"><thead><tr><th>구입일</th><th>수량</th><th>유통기한</th></tr></thead><tbody>${lots.map((l) => { const dl = daysLeft(l.exp); return `<tr><td><input type="date" value="${esc(l.buy || '')}" data-dd="${d.id}|${l.id}|buy" aria-label="구입일"></td><td style="white-space:nowrap"><input type="number" min="0" value="${l.qty}" data-dd="${d.id}|${l.id}|qty" aria-label="수량" style="width:64px;text-align:right"> <span class="lotunit">${esc(d.unit)}</span></td><td style="white-space:nowrap"><input type="month" value="${esc((l.exp || '').slice(0, 7))}" data-dd="${d.id}|${l.id}|exp" aria-label="유통기한">${dl <= S.settings.warnDays ? ` <b class="xs" style="color:${dl < 30 ? 'var(--or-d)' : 'var(--yel-d)'}">${dl < 0 ? '기한 지남' : dl + '일 남음'}</b>` : ''}</td></tr>`; }).join('')}</tbody></table><div class="xs muted">다 쓰거나 버린 묶음은 수량을 0으로 고치면 빠져요</div>` : '<span class="muted small">재고 없음</span>'}</td>
-        <td><div class="chips" style="gap:4px">${SX_CATS.filter((c) => cats.includes(c) || T.catAll === d.id).map((c) => `<button class="chip xs-chip ${cats.includes(c) ? 'on' : ''}" aria-pressed="${cats.includes(c)}" data-act="dcToggle" data-arg="${d.id}|${esc(c)}">${esc(c)}</button>`).join('')}${T.catAll === d.id ? '' : `<button class="link xs" data-act="catAll" data-arg="${d.id}">+ 계통</button>`}</div></td>
-        <td style="text-align:right"><button class="btn sm" data-act="drugRowSave" data-arg="${d.id}" disabled>수정</button></td></tr>`; }).join('')}
+      <div class="scroll"><table class="t drugtab" style="min-width:820px"><thead><tr><th style="width:24%">약 이름</th><th style="width:130px">남은 양 · 단위</th><th style="width:170px">구입일</th><th style="width:130px">수량</th><th>유통기한</th><th style="width:80px"></th></tr></thead><tbody>
+      ${S.drugs.map((d) => {
+        const tot = drugTotal(d); const low = d.min > 0 && tot < d.min;
+        const lots = [...d.lots].sort((a, b) => (a.buy || '').localeCompare(b.buy || '') || a.exp.localeCompare(b.exp));
+        if (T.editDrug === d.id) return `<tr><td colspan="6">${drugEditForm(T._draft, false)}</td></tr>`;
+        const n = Math.max(1, lots.length);
+        const lotCells = (l) => l ? `<td><input type="date" value="${esc(l.buy || '')}" data-dd="${d.id}|${l.id}|buy" aria-label="구입일"></td><td style="white-space:nowrap"><input type="number" min="0" value="${l.qty}" data-dd="${d.id}|${l.id}|qty" aria-label="수량" style="width:70px;text-align:right"> <span class="lotunit">${esc(d.unit)}</span></td><td><input type="month" value="${esc((l.exp || '').slice(0, 7))}" data-dd="${d.id}|${l.id}|exp" aria-label="유통기한"></td>` : '<td colspan="3" class="muted small">재고 없음</td>';
+        const first = `<tr data-drow="${d.id}" class="dfirst"><td rowspan="${n}"><b>${esc(d.name)}</b>${d.kind ? `<br><span class="xs muted">${esc(d.kind)}</span>` : ''}</td>
+          <td rowspan="${n}" style="white-space:nowrap"><b style="font-size:20px;color:${low ? 'var(--or-d)' : 'var(--ink)'}">${tot}</b><select class="unitsel" aria-label="${esc(d.name)} 단위" data-dd="${d.id}||unit">${uniq([...UNITS, d.unit || '박스']).map((u) => `<option ${d.unit === u ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select></td>
+          ${lotCells(lots[0])}
+          <td rowspan="${n}" style="text-align:right"><button class="btn sm" data-act="drugRowSave" data-arg="${d.id}" disabled>수정</button></td></tr>`;
+        return first + lots.slice(1).map((l) => `<tr data-drow="${d.id}">${lotCells(l)}</tr>`).join('');
+      }).join('')}
       </tbody></table></div>
     </section>
   </div>
@@ -1606,10 +1616,10 @@ function buyFromFile(f) {
 }
 // 재고 표 고치는 중인 내용 (수정을 누르기 전까지)
 function ddraft(did) { T.dd = T.dd || {}; return (T.dd[did] = T.dd[did] || { lots: {} }); }
-function ddirty(did) { const b = document.querySelector(`[data-act="drugRowSave"][data-arg="${did}"]`); if (b) { b.disabled = false; b.classList.add('pulse'); } const r = document.querySelector(`[data-drow="${did}"]`); if (r) r.classList.add('dirty'); }
+function ddirty(did) { const b = document.querySelector(`[data-act="drugRowSave"][data-arg="${did}"]`); if (b) { b.disabled = false; b.classList.add('pulse'); } document.querySelectorAll(`[data-drow="${did}"]`).forEach((r) => r.classList.add('dirty')); }
 function restoreDraft(did) {
   const dr = T.dd && T.dd[did]; if (!dr) return;
-  if (dr.unit) { const u = document.querySelector(`[data-dd="${did}||unit"]`); if (u) { u.value = dr.unit; const r = u.closest('tr'); if (r) r.querySelectorAll('.lotunit').forEach((x) => { x.textContent = dr.unit; }); } }
+  if (dr.unit) { const u = document.querySelector(`[data-dd="${did}||unit"]`); if (u) { u.value = dr.unit; document.querySelectorAll(`[data-drow="${did}"] .lotunit`).forEach((x) => { x.textContent = dr.unit; }); } }
   Object.entries(dr.lots || {}).forEach(([lid, ch]) => Object.entries(ch).forEach(([k, v]) => { const el = document.querySelector(`[data-dd="${did}|${lid}|${k}"]`); if (el) el.value = k === 'exp' ? String(v).slice(0, 7) : v; }));
   if (dr.cats) document.querySelectorAll(`[data-act="dcToggle"][data-arg^="${did}|"]`).forEach((b) => { const c = b.dataset.arg.slice(did.length + 1); b.classList.toggle('on', dr.cats.includes(c)); });
   ddirty(did);
@@ -1644,7 +1654,7 @@ document.addEventListener('input', (e) => {
   if (d.bindSp) { T.sp[d.bindSp] = el.value; return; }
   if (d.sxp) { const i = d.sxp.indexOf('|'); const v = S.visits.find((x) => x.id === d.sxp.slice(0, i)); if (v) { v.sxp = v.sxp || {}; v.sxp[d.sxp.slice(i + 1)] = el.value; save(); const cell = document.querySelector(`[data-cell="${v.id}|sx"]`); if (cell) cell.querySelectorAll('.cv').forEach((n, k) => { const x = v.sx[k]; if (x && n.firstChild) n.firstChild.textContent = sxLabel(v, x); }); } return; }
   if (d.vmemo) { const v = S.visits.find((x) => x.id === d.vmemo); if (v) { v.memo = el.value; save(); } return; }
-  if (d.dd) { const [did, lid, k] = d.dd.split('|'); const dr = ddraft(did); if (k === 'unit') { dr.unit = el.value; const r = el.closest('tr'); if (r) r.querySelectorAll('.lotunit').forEach((x) => { x.textContent = el.value; }); } else { (dr.lots[lid] = dr.lots[lid] || {})[k] = el.value; } ddirty(did); return; }
+  if (d.dd) { const [did, lid, k] = d.dd.split('|'); const dr = ddraft(did); if (k === 'unit') { dr.unit = el.value; document.querySelectorAll(`[data-drow="${did}"] .lotunit`).forEach((x) => { x.textContent = el.value; }); } else { (dr.lots[lid] = dr.lots[lid] || {})[k] = el.value; } ddirty(did); return; }
   if (d.histQ) { T.histQ = el.value; const box = document.getElementById('histFound'); if (box) box.innerHTML = histFound(el.value); return; }
   if (d.bindRoot) { T[d.bindRoot] = el.value; if (d.live) render(); return; }
   if (d.bindForm) { T.form[d.bindForm] = el.value; if (d.bindForm === 'drug') render(); return; }
