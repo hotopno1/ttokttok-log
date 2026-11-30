@@ -217,7 +217,7 @@ table.log .cell.vs{font-size:13px;color:var(--teal-d);font-weight:700}
 'use strict';
 const VERSION = '0.8.0';
 // 만든 사람 (공동 작업) — 이어 만드는 선생님 이름을 이 목록에 더하면 첫 화면·설정 아래에 함께 보여요
-const CREDITS = ['음악적 체육인', '똑똑 보건T'];
+const CREDITS = ['음악적 체육인 & 똑똑보건T'];
 const creditText = () => '만든 사람 ' + CREDITS.join(' · ');
 // 둘러보기 모드: 비밀번호를 만들기 전에 화면·기능을 시험해요. 클라우드에 올리지 않고 이 기기에만 따로 저장해요
 (() => { try { const q = new URLSearchParams(location.search); if (q.has('demo')) { localStorage.setItem('knock.demo', '1'); localStorage.setItem('knock.demo.auto', '1'); history.replaceState(null, '', location.pathname + (location.hash || '#teacher')); } } catch (e) {} })();
