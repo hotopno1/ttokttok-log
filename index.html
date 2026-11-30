@@ -1725,7 +1725,7 @@ window.KNOCK = {
   KEY,
   booted: () => BOOTED,
   boot: () => { if (BOOTED) return; BOOTED = true;
-    try { if (DEMO && localStorage.getItem('knock.demo.auto') === '1') { localStorage.removeItem('knock.demo.auto'); if (!S.school.name) { S = sampleData('햇살중학교'); save(); } } } catch (e) {}
+    try { if (DEMO && localStorage.getItem('knock.demo.auto') === '1') { localStorage.removeItem('knock.demo.auto'); S = sampleData('햇살중학교'); save(); } } catch (e) {}
     const strip = (list) => { let n = 0; (list || []).forEach((st) => { if (st.guardians) { delete st.guardians; n++; } }); return n; };
     if (strip(S.roster) + (S.archives || []).reduce((a, ar) => a + strip(ar.roster), 0)) save(); if (!location.hash) location.hash = 'start'; kioskGate(); render(); },
   refresh: () => { if (!BOOTED) return; if (route() !== 'kiosk' && typing()) { PENDING_RENDER = true; return; } if (route() === 'kiosk' && !K.authed) kioskGate(); render(); },
