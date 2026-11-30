@@ -57,8 +57,8 @@ table.t td{padding:9px 8px;border-bottom:1px solid #EEF2F0;vertical-align:top}
 .top{background:#fff;border-bottom:1px solid var(--line)}
 .top .in{max-width:1600px;margin:0 auto;padding:10px 24px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
 .brand{display:flex;align-items:center;gap:8px;font-weight:900;font-size:20px;text-decoration:none;color:var(--ink)}
-.nav{display:flex;flex-wrap:wrap;gap:4px;font-size:15px}
-.nav a{padding:8px 12px;border-radius:10px;color:var(--ink);text-decoration:none}
+.nav{display:flex;flex-wrap:wrap;gap:2px;font-size:15px}
+.nav a{padding:8px 9px;white-space:nowrap;border-radius:10px;color:var(--ink);text-decoration:none}
 .nav a.on{background:var(--teal-s);color:var(--teal-d);font-weight:700}
 .wrap{max-width:1600px;margin:0 auto;padding:22px 24px 60px}
 .cols{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
@@ -335,8 +335,9 @@ const RESULTS = [['back', '교실 복귀'], ['restback', '안정 후 복귀'], [
 const RESULT_LABEL = Object.fromEntries(RESULTS);
 const SINCE = [['now', '방금'], ['today', '오늘 아침부터'], ['before', '어제부터']];
 const DEFAULT_PERIODS = [
-  { key: '1', label: '1교시', start: '09:00', end: '09:40' }, { key: '2', label: '2교시', start: '09:50', end: '10:30' }, { key: '3', label: '3교시', start: '10:50', end: '11:30' },
-  { key: '4', label: '4교시', start: '11:40', end: '12:20' }, { key: 'L', label: '점심', start: '12:20', end: '13:20' }, { key: '5', label: '5교시', start: '13:20', end: '14:00' }, { key: '6', label: '6교시', start: '14:10', end: '14:50' }
+  { key: '1', label: '1교시', start: '09:00', end: '09:45' }, { key: '2', label: '2교시', start: '09:55', end: '10:40' }, { key: '3', label: '3교시', start: '10:50', end: '11:35' },
+  { key: '4', label: '4교시', start: '11:45', end: '12:30' }, { key: 'L', label: '점심', start: '12:30', end: '13:30' }, { key: '5', label: '5교시', start: '13:30', end: '14:15' },
+  { key: '6', label: '6교시', start: '14:25', end: '15:10' }, { key: '7', label: '7교시', start: '15:20', end: '16:05' }
 ];
 const PLACES = [['auto', '일정대로 (자동)'], ['room', '보건실'], ['staff', '교무실'], ['meeting', '회의 중'], ['trip', '출장'], ['round', '교내 순회']];
 const PLACE_TEXT = { staff: '교무실에 계세요', meeting: '회의 중이에요', trip: '오늘은 출장 중이에요', round: '학교 안을 돌고 계세요' };
@@ -468,12 +469,12 @@ function ask(title, body, okLabel = '확인', danger = false, withInput = null) 
 }
 
 /* ---------- 길 찾기 ---------- */
-const ROUTES = ['start', 'kiosk', 'teacher', 'special', 'history', 'drugs', 'stats', 'print', 'config', 'year-end'];
+const ROUTES = ['start', 'kiosk', 'teacher', 'special', 'sched', 'history', 'drugs', 'stats', 'print', 'config', 'year-end'];
 const rawHash = () => location.hash.replace('#', '');
 const route = () => { const h = rawHash(); if (h === 'kiosk' || h.startsWith('kiosk-')) return 'kiosk'; return ROUTES.includes(h) ? h : 'start'; };
 const ss = { get: (k) => { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) {} }, del: (k) => { try { sessionStorage.removeItem(k); } catch (e) {} } };
 const ls = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} }, del: (k) => { try { localStorage.removeItem(k); } catch (e) {} } };
-const kioskUrl = () => location.origin + location.pathname + (window.CLOUD && window.CLOUD.link ? '?fb=' + window.CLOUD.link() : '') + '#kiosk-' + S.school.code;
+const kioskUrl = () => location.origin + location.pathname + (window.CLOUD && window.CLOUD.link && window.CLOUD.link() ? '?fb=' + window.CLOUD.link() : '') + '#kiosk-' + S.school.code;
 function setManifest(kiosk) {
   const mf = document.getElementById('mf'); const ati = document.getElementById('ati'); const amt = document.getElementById('amt');
   if (mf) mf.href = kiosk ? 'kiosk.webmanifest' : 'teacher.webmanifest';
@@ -506,7 +507,7 @@ function render() {
   else if (!S.school.name) html = vSetup();
   else if (r === 'start') html = vStart();
   else if (locked()) html = vLock();
-  else html = ({ teacher: vTeacher, special: vSpecial, history: vHistory, drugs: vDrugs, stats: vStats, print: vPrint, config: vConfig, 'year-end': vYearEnd })[r]();
+  else html = ({ teacher: vTeacher, special: vSpecial, sched: vSched, history: vHistory, drugs: vDrugs, stats: vStats, print: vPrint, config: vConfig, 'year-end': vYearEnd })[r]();
   const app = document.getElementById('app');
   const active = document.activeElement && document.activeElement.id;
   const demoBar = DEMO && r !== 'kiosk' ? '<div class="noprint" style="background:#FFF7E0;color:#7A5A00;border-bottom:1px solid #EAD38A;padding:8px 16px;text-align:center;font-size:14px;font-weight:700">둘러보기 모드 · 이 기기에만 잠깐 저장되고 클라우드에는 올라가지 않아요 · 실제 학생 정보는 넣지 마세요 <button class="btn ghost" data-act="demoExit" style="margin-left:10px;padding:4px 12px;font-size:13px;min-height:0">둘러보기 끝내기</button></div>' : '';
@@ -704,12 +705,12 @@ function resetKiosk() { Object.assign(K, { step: 'who', grade: null, cls: null, 
 function topbar(active) {
   const al = drugAlerts(); const nExp = al.filter((a) => a.kind !== 'low').length; const nLow = al.filter((a) => a.kind === 'low').length;
   const pr = presence(); const o = S.override || {};
-  const items = [['teacher', '오늘 접수'], ['special', '요보호'], ['history', '학생별 기록'], ['drugs', '약품·재고'], ['stats', '통계'], ['print', '기록 출력'], ['config', '설정'], ['year-end', '학년도 마감']];
+  const items = [['teacher', '오늘 접수'], ['special', '요보호'], ['history', '학생별 기록'], ['drugs', '약품·재고'], ['stats', '통계'], ['print', '기록 출력'], ['sched', '보건쌤 일정'], ['config', '설정'], ['year-end', '학년도 마감']];
   return `<header class="top noprint"><div class="in">
   <a class="brand" href="#start">${SYMBOL(30)}똑똑!</a>
   <nav class="nav" aria-label="메뉴">${items.map(([r, l]) => `<a href="#${r}" class="${active === r ? 'on' : ''}">${l}</a>`).join('')}<a href="#kiosk-${S.school.code}" target="_blank" rel="noopener" data-tip="새 창으로 열려요 · 시험용" data-tip-pos="bottom">학생 화면 ↗</a></nav>
   <div class="row small" style="gap:8px">
-    <label class="row" style="gap:6px"><span class="muted">바깥 화면 위치</span><select id="placeSel" data-act-change="setPlace" style="height:38px">${PLACES.map(([id, l]) => `<option value="${id}" ${o.place === id ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label class="row" style="gap:6px" data-tip="학생 화면에 보여 줄 선생님 위치" data-tip-pos="bottom"><span class="muted">위치</span><select id="placeSel" data-act-change="setPlace" style="height:38px">${PLACES.map(([id, l]) => `<option value="${id}" ${o.place === id ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     ${o.place && o.place !== 'auto' && o.place !== 'room' ? `<label class="row" style="gap:4px"><span class="muted">돌아올 시각</span><input id="placeUntil" type="time" value="${esc(o.until || '')}" data-act-change="setUntil" style="height:38px"></label>` : ''}
     <span class="tag ${pr.away ? '' : 't'}" data-tip="학생 화면에 지금 보이는 상태예요" data-tip-pos="bottom">${pr.away ? '부재 · ' + esc(pr.where) : '보건실 · 접수 받는 중'}</span>
     ${nExp + nLow ? `<a href="#drugs" data-tip-pos="bottom" data-tip="${esc(al.slice(0, 3).map((a) => a.drug.name + (a.kind === 'low' ? ' 부족' : ' 기한')).join(' · '))}${al.length > 3 ? ' 외 ' + (al.length - 3) + '건' : ''}" class="tag" style="background:var(--yel-s);border-color:var(--yel-l);color:var(--yel-d);font-weight:700;text-decoration:none">약 알림 · 기한 ${nExp} · 부족 ${nLow}</a>` : ''}
@@ -1156,16 +1157,23 @@ function vPrint() {
 }
 
 /* ---------- 설정 ---------- */
+function vSched() {
+  const days = [1, 2, 3, 4, 5];
+  return topbar('sched') + `<main class="wrap" style="max-width:1400px"><div class="stack">
+  <div><h1 style="font-size:26px;font-weight:900">보건쌤 일정</h1><div class="small muted">보건 선생님이 수업이나 출장으로 자리를 비우는 시간을 적어 두면, 그 시간에 학생 화면이 접수를 닫고 선생님이 계신 곳을 알려 줘요.</div></div>
+  <section class="card stack" style="flex:999 1 640px;min-width:0"><div class="between"><h2 style="font-size:19px">수업 시간표 · 바깥 화면 위치</h2><span class="small muted">칸에 장소를 적으면 그 시간에 학생 화면이 접수를 닫고 위치만 보여 줘요. 비우면 보건실이에요.</span></div>
+    <div class="scroll"><table class="t" style="min-width:640px"><thead><tr><th>시간</th>${days.map((d) => `<th>${WD[d]}</th>`).join('')}</tr></thead><tbody>
+    ${S.periods.map((p, pi) => `<tr><td style="white-space:nowrap"><input type="text" value="${esc(p.label)}" data-bind-period="${pi}|label" aria-label="시간 이름" style="width:70px;height:36px"><div class="row" style="gap:4px;margin-top:4px"><input type="time" value="${p.start}" data-bind-period="${pi}|start" aria-label="${esc(p.label)} 시작" style="height:34px;padding:0 6px"><input type="time" value="${p.end}" data-bind-period="${pi}|end" aria-label="${esc(p.label)} 끝" style="height:34px;padding:0 6px"></div></td>${days.map((d) => `<td><input type="text" value="${esc((S.schedule[d] || {})[p.key] || '')}" placeholder="보건실" data-bind-sched="${d}|${p.key}" aria-label="${WD[d]} ${esc(p.label)} 장소" style="width:100%;height:40px;${(S.schedule[d] || {})[p.key] ? 'background:var(--or-s);border-color:var(--or-l)' : ''}"></td>`).join('')}</tr>`).join('')}
+    </tbody></table></div></section>
+  </div></main>`;
+}
 function vConfig() {
   const days = [1, 2, 3, 4, 5];
   const sxc = T.sxCat || SX_CATS[0]; const cbc = T.cbCat || SX_CATS[0];
   return topbar('config') + `<main class="wrap" style="max-width:1400px"><div class="stack">
   <h1 style="font-size:26px;font-weight:900">설정</h1>
   <div class="cols">
-  <section class="card stack" style="flex:999 1 640px;min-width:0"><div class="between"><h2 style="font-size:19px">수업 일정 · 바깥 화면 위치</h2><span class="small muted">칸에 장소를 적으면 그 시간에 학생 화면이 접수를 닫고 위치만 보여 줘요. 비우면 보건실이에요.</span></div>
-    <div class="scroll"><table class="t" style="min-width:640px"><thead><tr><th>시간</th>${days.map((d) => `<th>${WD[d]}</th>`).join('')}</tr></thead><tbody>
-    ${S.periods.map((p, pi) => `<tr><td style="white-space:nowrap"><input type="text" value="${esc(p.label)}" data-bind-period="${pi}|label" aria-label="시간 이름" style="width:70px;height:36px"><div class="row" style="gap:4px;margin-top:4px"><input type="time" value="${p.start}" data-bind-period="${pi}|start" aria-label="${esc(p.label)} 시작" style="height:34px;padding:0 6px"><input type="time" value="${p.end}" data-bind-period="${pi}|end" aria-label="${esc(p.label)} 끝" style="height:34px;padding:0 6px"></div></td>${days.map((d) => `<td><input type="text" value="${esc((S.schedule[d] || {})[p.key] || '')}" placeholder="보건실" data-bind-sched="${d}|${p.key}" aria-label="${WD[d]} ${esc(p.label)} 장소" style="width:100%;height:40px;${(S.schedule[d] || {})[p.key] ? 'background:var(--or-s);border-color:var(--or-l)' : ''}"></td>`).join('')}</tr>`).join('')}
-    </tbody></table></div></section>
+
   <section class="card stack" style="flex:1 1 340px;min-width:0"><h2 style="font-size:19px">학교·화면</h2>
     <label class="f">학교 이름<input id="cfgName" type="text" value="${esc(S.school.name)}" data-bind-s="school.name"></label>
     <label class="check small"><input type="checkbox" ${S.settings.maskName ? 'checked' : ''} data-act="cfgToggle" data-arg="maskName" style="width:18px;height:18px;accent-color:var(--teal)">학생 화면에서 부를 때도 이름 가운데 글자 가리기</label>
