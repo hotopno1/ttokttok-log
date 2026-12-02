@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>똑똑! 개인정보 수집·이용 동의서 양식 (2인 배치 · 클라우드 저장)</title>
+<style>
+:root{--teal:#0F766E;--teal-d:#0B5953;--teal-s:#E6F2F0;--ink:#1A2421;--muted:#5B6763;--line:#DCE3E0;--bg:#F5F7F6;--or-s:#FDEEE6}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Noto Sans KR','Malgun Gothic',system-ui,sans-serif;line-height:1.6}
+.bar{max-width:820px;margin:20px auto 0;padding:0 16px;display:flex;flex-direction:column;gap:10px}
+.bar .note{background:var(--or-s);color:#7c2d12;border-radius:12px;padding:12px 16px;font-size:14px}
+.bar .tip{background:var(--teal-s);color:var(--teal-d);border-radius:12px;padding:12px 16px;font-size:14px}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+button{border:none;background:var(--teal);color:#fff;border-radius:10px;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer}
+button.ghost{background:#fff;color:var(--teal-d);border:1px solid var(--line)}
+.paper{max-width:820px;margin:16px auto 60px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:44px 52px;font-size:14.5px}
+.paper:focus{outline:2px dashed var(--teal);outline-offset:4px}
+h1{font-size:22px;text-align:center;margin:0 0 6px}
+.lead{margin:14px 0 18px}
+h2{font-size:16px;margin:22px 0 8px}
+table{border-collapse:collapse;width:100%}
+th,td{border:1px solid #9AA5A1;padding:7px 10px;vertical-align:top;text-align:left}
+th{background:#EEF2F0;width:26%;font-weight:700}
+.agree{margin:8px 0 0;text-align:right;font-weight:700}
+.fill{background:#FFF7E0;padding:0 4px;border-radius:3px}
+.sign{margin-top:28px;line-height:2.4}
+.small{font-size:13px;color:#444}
+.to{text-align:right;font-size:17px;font-weight:700;margin-top:24px}
+@media print{body{background:#fff}.bar{display:none}.paper{border:none;margin:0;padding:0;max-width:none}.fill{background:none}@page{size:A4;margin:16mm 16mm}}
+</style>
+</head>
+<body>
+<div class="bar">
+  <div class="note"><b>참고용 초안이에요.</b> 똑똑일지를 <b>2인 배치(클라우드 저장)</b>로 쓰는 학교를 위한 양식이에요. 학교 개인정보 보호 담당자와 확인한 뒤, 학교 개인정보 처리방침과 기록물 관리 규정에 맞게 고쳐 쓰세요. 법률 자문이 아니에요.</div>
+  <div class="tip">아래 양식은 <b>눌러서 바로 고칠 수 있어요.</b> 노란 칸(학교 이름, 보관 기간, 연락처 등)을 채운 뒤 인쇄하거나, 한글·워드에서 열 수 있는 파일로 내려받으세요. 고친 내용은 이 창을 닫으면 사라져요.</div>
+  <div class="btns"><button onclick="window.print()">인쇄 · PDF로 저장</button><button class="ghost" onclick="downloadDoc()">한글·워드 파일(.doc)로 내려받기</button></div>
+</div>
+
+<div class="paper" id="paper" contenteditable="true" spellcheck="false">
+  <h1><span class="fill">○○중학교</span> 보건실 이용 기록 관리를 위한<br>개인정보 수집·이용 동의서</h1>
+  <p class="lead">우리 학교는 보건실을 이용하는 학생의 접수와 처치 기록을 보건실 기록 프로그램(똑똑일지)으로 관리하며, 기록은 클라우드 서비스(Google Firebase)에 <b>암호화하여</b> 보관합니다. 「개인정보 보호법」 제15조(개인정보의 수집·이용), 제22조의2(아동의 개인정보 보호), 제23조(민감정보의 처리 제한)에 따라 아래와 같이 동의를 받고자 합니다.</p>
+
+  <h2>1. 개인정보 수집·이용</h2>
+  <table>
+    <tr><th>수집·이용 목적</th><td>보건실 이용 접수, 처치·투약 기록 관리, 학생 건강관리 및 응급 상황 대응</td></tr>
+    <tr><th>수집 항목</th><td>학년·반·번호, 이름, 보건실 방문 일시(입실·퇴실 시각)</td></tr>
+    <tr><th>보유·이용 기간</th><td><span class="fill">졸업 후 ○년</span> (학교 기록물 관리 규정에 따름). 기간이 지나면 지체 없이 파기합니다.</td></tr>
+    <tr><th>동의를 거부할 권리와 불이익</th><td>동의하지 않을 수 있으며, 동의하지 않아도 보건실 이용과 처치에는 아무런 불이익이 없습니다. 이 경우 해당 학생의 기록은 학교 안의 다른 방법(종이 보건일지 등)으로 관리합니다.</td></tr>
+  </table>
+  <p class="agree">위와 같이 개인정보를 수집·이용하는 데 동의합니까? &nbsp; □ 동의함 &nbsp; □ 동의하지 않음</p>
+
+  <h2>2. 민감정보(건강에 관한 정보) 처리 — 별도 동의</h2>
+  <table>
+    <tr><th>처리 목적</th><td>보건실 처치·투약 기록 관리, 학생 건강관리 및 응급 상황 대응</td></tr>
+    <tr><th>처리 항목</th><td>증상과 아픈 부위, 처치 및 투약 내용, 활력징후(체온·혈압·맥박 등), 보건실 이용 이력<br>(해당 학생만) 지속 관리가 필요한 질환명, 치료 상태, 관리 방법</td></tr>
+    <tr><th>보유·이용 기간</th><td><span class="fill">졸업 후 ○년</span> (학교 기록물 관리 규정에 따름)</td></tr>
+    <tr><th>동의를 거부할 권리와 불이익</th><td>동의하지 않을 수 있으며, 동의하지 않아도 보건실 이용과 처치에는 아무런 불이익이 없습니다.</td></tr>
+  </table>
+  <p class="agree">위와 같이 민감정보를 처리하는 데 동의합니까? &nbsp; □ 동의함 &nbsp; □ 동의하지 않음</p>
+
+  <h2>3. 개인정보 처리 위탁 안내</h2>
+  <table>
+    <tr><th>수탁자</th><td>Google LLC (Google Cloud · Firebase)</td></tr>
+    <tr><th>위탁 업무</th><td>보건실 기록의 저장·보관(클라우드 데이터 보관)</td></tr>
+    <tr><th>저장 위치</th><td>대한민국 서울 데이터센터 (<span class="fill">asia-northeast3</span>)</td></tr>
+    <tr><th>보호 조치</th><td>모든 학생 기록은 학교가 정한 보건실 비밀번호로 <b>암호화(AES-256)한 뒤</b> 저장하므로 수탁자는 내용을 알아볼 수 없습니다. 학교가 지정한 보건교사 계정만 접근할 수 있습니다.</td></tr>
+  </table>
+
+  <h2>4. 정보주체의 권리</h2>
+  <p>학생과 보호자는 언제든지 기록의 열람·정정·삭제·처리정지를 요구하거나 동의를 철회할 수 있습니다.<br>문의: <span class="fill">○○중학교 보건실 (☎ 000-000-0000)</span></p>
+
+  <div class="sign">
+    <div style="text-align:center"><span class="fill">20○○</span>년 &nbsp;&nbsp;&nbsp; 월 &nbsp;&nbsp;&nbsp; 일</div>
+    <div>학생 &nbsp;&nbsp;&nbsp;&nbsp; ( &nbsp;&nbsp; )학년 ( &nbsp;&nbsp; )반 ( &nbsp;&nbsp; )번 &nbsp; 이름: ____________________ (서명)</div>
+    <div>보호자(법정대리인) &nbsp; 이름: ____________________ &nbsp; 학생과의 관계: __________ (서명)</div>
+  </div>
+  <p class="small">※ 만 14세 미만 학생의 개인정보는 보호자(법정대리인)의 동의를 받아야 합니다(「개인정보 보호법」 제22조의2).</p>
+  <div class="to"><span class="fill">○○중학교장</span> 귀하</div>
+</div>
+
+<script>
+function downloadDoc() {
+  const css = 'body{font-family:"Malgun Gothic",sans-serif;font-size:11pt;line-height:1.6}h1{font-size:16pt;text-align:center}h2{font-size:12pt;margin:14pt 0 6pt}table{border-collapse:collapse;width:100%}th,td{border:1px solid #777;padding:5pt 7pt;vertical-align:top;text-align:left}th{background:#EEF2F0;width:26%}.agree{text-align:right;font-weight:bold}.small{font-size:9.5pt}.to{text-align:right;font-size:13pt;font-weight:bold}.sign{line-height:2.2}';
+  const body = document.getElementById('paper').innerHTML.replace(/class="fill"/g, '');
+  const html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>개인정보 수집·이용 동의서</title><style>' + css + '</style></head><body>' + body + '</body></html>';
+  const blob = new Blob(['﻿', html], { type: 'application/msword' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = '보건실_개인정보_수집이용_동의서.doc';
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+</script>
+</body>
+</html>

@@ -215,7 +215,7 @@ table.log .cell.vs{font-size:13px;color:var(--teal-d);font-weight:700}
 <div id="overlay"></div>
 <script>
 'use strict';
-const VERSION = '0.8.0';
+const VERSION = '0.9.0';
 // 만든 사람 (공동 작업) — 이어 만드는 선생님 이름을 이 목록에 더하면 첫 화면·설정 아래에 함께 보여요
 const CREDITS = ['음악적 체육인 & 똑똑보건T'];
 const creditText = () => '만든 사람 ' + CREDITS.join(' · ');
@@ -223,6 +223,11 @@ const creditText = () => '만든 사람 ' + CREDITS.join(' · ');
 (() => { try { const q = new URLSearchParams(location.search); if (q.has('demo')) { localStorage.setItem('knock.demo', '1'); localStorage.setItem('knock.demo.auto', '1'); history.replaceState(null, '', location.pathname + (location.hash || '#teacher')); } } catch (e) {} })();
 const DEMO = (() => { try { return localStorage.getItem('knock.demo') === '1'; } catch (e) { return false; } })();
 const KEY = DEMO ? 'knock.demo.v1' : 'knock.v1';
+// 저장 방식: 'cloud' = 2인 배치(클라우드) · 'pc' = 1인 배치(보건실 PC 폴더)
+(() => { try { const q = new URLSearchParams(location.search); if (q.get('m') === 'pc') localStorage.setItem('knock.mode', 'pc'); else if (q.has('fb')) localStorage.setItem('knock.mode', 'cloud'); } catch (e) {} })();
+const MODE = (() => { try { return localStorage.getItem('knock.mode') || (localStorage.getItem('knock.fb') ? 'cloud' : ''); } catch (e) { return ''; } })();
+const PCMODE = MODE === 'pc' && !DEMO;
+var QK = false; // 1인 배치의 학생 태블릿: 이름 없이 학년·반·번호만 받아요
 
 /* ---------- 작은 도구 ---------- */
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -384,12 +389,13 @@ const blankState = () => ({
 /* ---------- 저장 ---------- */
 let STORAGE_OK = true;
 function load() {
+  if (PCMODE) return null; // 1인 배치는 기록 폴더의 암호 파일에서 열어요
   try { const raw = localStorage.getItem(KEY); if (!raw) return null; const s = JSON.parse(raw); return Object.assign(blankState(), s); } catch (e) { STORAGE_OK = false; return null; }
 }
 let S = load() || blankState();
 if (!S.school.code) { S.school.code = newCode(); }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { STORAGE_OK = false; toast('이 브라우저에는 저장할 수 없어요. 창을 닫으면 사라져요'); } if (window.CLOUD) window.CLOUD.dirty(); }
-window.addEventListener('storage', (e) => { if (e.key === KEY && e.newValue) { S = Object.assign(blankState(), JSON.parse(e.newValue)); render(); } });
+function save() { if (PCMODE) { if (window.CLOUD) window.CLOUD.dirty(); return; } try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { STORAGE_OK = false; toast('이 브라우저에는 저장할 수 없어요. 창을 닫으면 사라져요'); } if (window.CLOUD) window.CLOUD.dirty(); }
+window.addEventListener('storage', (e) => { if (!PCMODE && e.key === KEY && e.newValue) { S = Object.assign(blankState(), JSON.parse(e.newValue)); render(); } });
 
 /* ---------- 화면 상태 ---------- */
 const K = { step: 'who', grade: null, cls: null, sid: null, parts: {}, sym: {}, since: 'now', doneAt: 0, lastVid: null, chimed: null, sound: false };
@@ -400,7 +406,7 @@ const student = (sid) => S.roster.find((s) => s.id === sid);
 const snap = (st) => ({ grade: st.grade, cls: st.cls, num: st.num, name: st.name });
 const clsText = (s) => s ? `${s.grade}-${s.cls}-${pad(s.num)}` : '';
 const todayVisits = () => { const d = ymd(now()); return S.visits.filter((v) => ymd(v.at) === d); };
-const queue = () => todayVisits().filter((v) => v.status === 'wait' || v.status === 'called').sort((a, b) => a.at - b.at);
+const queue = () => todayVisits().filter((v) => v.status === 'wait' || (v.status === 'called' && !(QK && S.call && S.call.vid === v.id))).sort((a, b) => a.at - b.at);
 const careList = (sym) => uniq([...(DEFAULT_CARE[sym] || []), ...(S.careCustom[sym] || [])]);
 const drugTotal = (d) => sum(d.lots.map((l) => l.qty));
 // 재고 부족: 남은 양이 설정한 수 이하이면 (설정 '끄기'면 알리지 않아요)
@@ -479,7 +485,7 @@ const rawHash = () => location.hash.replace('#', '');
 const route = () => { const h = rawHash(); if (h === 'kiosk' || h.startsWith('kiosk-')) return 'kiosk'; return ROUTES.includes(h) ? h : 'start'; };
 const ss = { get: (k) => { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) {} }, del: (k) => { try { sessionStorage.removeItem(k); } catch (e) {} } };
 const ls = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} }, del: (k) => { try { localStorage.removeItem(k); } catch (e) {} } };
-const kioskUrl = () => location.origin + location.pathname + (window.CLOUD && window.CLOUD.link && window.CLOUD.link() ? '?fb=' + window.CLOUD.link() : '') + '#kiosk-' + S.school.code;
+const kioskUrl = () => location.origin + location.pathname + (window.CLOUD && window.CLOUD.link && window.CLOUD.link() ? '?fb=' + window.CLOUD.link() + (PCMODE ? '&m=pc' : '') : '') + '#kiosk-' + S.school.code;
 function setManifest(kiosk) {
   const mf = document.getElementById('mf'); const ati = document.getElementById('ati'); const amt = document.getElementById('amt');
   if (mf) mf.href = kiosk ? 'kiosk.webmanifest' : 'teacher.webmanifest';
@@ -505,7 +511,7 @@ const locked = () => { if (!S.settings.pin) return false; try { return sessionSt
 
 /* ---------- 그리기 ---------- */
 function render() {
-  if (!BOOTED) return; // 클라우드 연결(로그인·비밀번호) 전에는 그리지 않아요
+  if (!BOOTED || HOLD) return; // 클라우드 연결(로그인·비밀번호) 전에는 그리지 않아요
   const r = route();
   let html;
   if (r === 'kiosk') html = K.authed ? vKiosk() : vKioskCode();
@@ -576,6 +582,7 @@ function activeCall() {
   const v = S.visits.find((x) => x.id === S.call.vid); if (!v) return null;
   return { v, st: student(v.sid) || v.snap };
 }
+const kName = (s) => (s && s.name) ? mask(s.name) : (s && s.num ? s.num + '번' : '');
 function vKiosk() {
   const c = activeCall(); if (c) return kCall(c);
   if (!S.roster.length) return kShell(`<main class="k-main" style="align-items:center;justify-content:center"><div class="card" style="text-align:center;padding:50px"><h1 style="font-size:40px">준비 중이에요</h1><p class="muted" style="font-size:20px">선생님이 학생 명단을 넣으면 접수를 시작해요.</p></div></main>`);
@@ -597,11 +604,11 @@ function kWho() {
     <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px">${classes.length ? classes.map((c) => `<button class="kbtn ${K.cls === c ? 'on' : ''}" style="height:84px" aria-pressed="${K.cls === c}" data-act="kCls" data-arg="${c}">${c}반</button>`).join('') : '<div class="muted" style="grid-column:1/-1">학년을 먼저 눌러요</div>'}</div>
   </section>
   <section style="flex:1;min-width:0" class="stack">
-    <h2 style="font-size:20px">번호 · 이름 <span class="muted" style="font-size:15px;font-weight:400">내 이름을 찾아 눌러요</span></h2>
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px">${kids.length ? kids.map((s) => `<button class="knum ${K.sid === s.id ? 'on' : ''}" aria-pressed="${K.sid === s.id}" data-act="kKid" data-arg="${s.id}"><b>${s.num}</b><span>${esc(s.name)}</span></button>`).join('') : '<div class="muted" style="grid-column:1/-1">학년과 반을 누르면 이름이 나와요</div>'}</div>
+    <h2 style="font-size:20px">${QK ? '번호 <span class="muted" style="font-size:15px;font-weight:400">내 번호를 눌러요</span>' : '번호 · 이름 <span class="muted" style="font-size:15px;font-weight:400">내 이름을 찾아 눌러요</span>'}</h2>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px">${kids.length ? kids.map((s) => `<button class="knum ${K.sid === s.id ? 'on' : ''}" aria-pressed="${K.sid === s.id}" data-act="kKid" data-arg="${s.id}"><b>${s.num}</b>${QK ? '' : `<span>${esc(s.name)}</span>`}</button>`).join('') : `<div class="muted" style="grid-column:1/-1">학년과 반을 누르면 ${QK ? '번호' : '이름'}가 나와요</div>`}</div>
   </section></main>
   <footer style="margin:0 32px 14px;min-height:110px;background:#fff;border:1px solid var(--line);border-radius:20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;padding:16px 24px">
-    <div><div class="muted">${st ? `${st.grade}학년 ${st.cls}반 ${st.num}번` : '학년, 반, 이름을 차례로 눌러 주세요'}</div><div style="display:flex;align-items:baseline;gap:14px"><b style="font-size:38px;font-weight:900">${st ? esc(st.name) : '—'}</b>${st ? '<span class="muted" style="font-size:18px">이름이 맞으면 눌러 주세요</span>' : ''}</div></div>
+    <div><div class="muted">${st ? (QK ? `${st.grade}학년 ${st.cls}반` : `${st.grade}학년 ${st.cls}반 ${st.num}번`) : `학년, 반, ${QK ? '번호' : '이름'}를 차례로 눌러 주세요`}</div><div style="display:flex;align-items:baseline;gap:14px"><b style="font-size:38px;font-weight:900">${st ? (QK ? st.num + '번' : esc(st.name)) : '—'}</b>${st ? `<span class="muted" style="font-size:18px">${QK ? '번호가' : '이름이'} 맞으면 눌러 주세요</span>` : ''}</div></div>
     <div class="row"><button class="kbtn" style="height:70px;padding:0 26px;font-size:20px" data-act="kReset">다시 고르기</button><button class="btn" style="height:70px;width:250px;font-size:24px;border-radius:16px" data-act="kToWhere" ${st ? '' : 'disabled'}>네, 저예요</button></div>
   </footer>`, 1);
 }
@@ -652,13 +659,13 @@ function kDone() {
     <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#0F766E" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>
     <div><h1 style="font-size:46px;font-weight:900">접수되었어요</h1><div class="muted" style="font-size:22px;margin-top:6px">${st ? esc(`${st.grade}학년 ${st.cls}반 ${st.num}번 ${st.name}`) : ''}</div></div>
     <div class="tiles"><div class="tile"><div class="muted">접수 시각</div><div class="v">${v ? hm(v.at) : ''}</div></div><div class="tile" style="background:var(--teal-s);border-color:var(--teal-s)"><div style="color:var(--teal-d)">내 순서</div><div class="v" style="color:var(--teal-d)">${pos ? pos + '번째' : '-'}</div></div><div class="tile"><div class="muted">기다릴 시간</div><div class="v">약 ${Math.max(1, (pos - 1 + inRoom) * 5)}분</div></div></div>
-    <p style="margin:0;font-size:24px;line-height:1.55;font-weight:500">보건실 앞 의자에 앉아 기다려 주세요.<br>이름이 불리면 문을 열고 들어오세요.</p>
+    <p style="margin:0;font-size:24px;line-height:1.55;font-weight:500">보건실 앞 의자에 앉아 기다려 주세요.<br>${QK ? '번호가' : '이름이'} 불리면 문을 열고 들어오세요.</p>
     <div class="note or" style="margin-top:auto;font-size:18px">많이 아프거나 피가 많이 나면 기다리지 말고 바로 문을 두드려 주세요.</div>
   </section>
   <aside style="width:340px;flex-shrink:0" class="stack">
     <h2 style="font-size:20px">지금 순서</h2>
-    ${q.map((x, i) => { const s2 = student(x.sid) || x.snap || {}; const me = v && x.id === v.id; return `<div class="card" style="padding:14px 18px;display:flex;justify-content:space-between;align-items:center;${me ? 'border:2px solid var(--teal)' : ''}"><div><div class="muted small">${s2.grade}학년 ${s2.cls}반</div><b style="font-size:22px">${esc(mask(s2.name))}</b></div><b class="small" style="color:${me ? 'var(--teal)' : 'var(--muted)'}">${x.status === 'called' ? '처치 받는 중' : (me ? '나 · ' : '') + (waitList.indexOf(x) + 1) + '번째'}</b></div>`; }).join('')}
-    <div class="muted small">바깥 화면에는 이름 가운데 글자를 가려서 보여 줘요.</div>
+    ${q.map((x, i) => { const s2 = student(x.sid) || x.snap || {}; const me = v && x.id === v.id; return `<div class="card" style="padding:14px 18px;display:flex;justify-content:space-between;align-items:center;${me ? 'border:2px solid var(--teal)' : ''}"><div><div class="muted small">${s2.grade}학년 ${s2.cls}반</div><b style="font-size:22px">${esc(kName(s2))}</b></div><b class="small" style="color:${me ? 'var(--teal)' : 'var(--muted)'}">${x.status === 'called' ? '처치 받는 중' : (me ? '나 · ' : '') + (waitList.indexOf(x) + 1) + '번째'}</b></div>`; }).join('')}
+    <div class="muted small">${QK ? '이 화면에는 이름이 나오지 않아요.' : '바깥 화면에는 이름 가운데 글자를 가려서 보여 줘요.'}</div>
     <div style="margin-top:auto" class="stack"><div class="muted small">10초 뒤 첫 화면으로 돌아가요</div><button class="kbtn" style="height:62px;font-size:20px" data-act="kReset">처음으로</button></div>
   </aside></main>`, 3);
 }
@@ -679,12 +686,12 @@ function kAway(pr) {
   </aside></main>`);
 }
 function kCall(c) {
-  const st = c.st || {}; const name = S.settings.maskName ? mask(st.name) : st.name;
+  const st = c.st || {}; const name = !st.name ? st.num + '번' : S.settings.maskName ? mask(st.name) : st.name;
   const next = queue().filter((x) => x.status === 'wait')[0]; const ns = next ? (student(next.sid) || next.snap) : null;
   const left = Math.max(0, Math.ceil((15000 - (now() - S.call.at)) / 1000));
   return `<div class="call"><div class="between" style="font-size:20px"><b class="row" style="gap:10px"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/></svg>딩동${K.sound ? '' : ' · 소리를 켜려면 화면 아래 \'소리 켜기\''}</b><span>${hm(now())}</span></div>
   <div role="status" style="flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;text-align:center"><div style="font-size:50px;font-weight:700">${st.grade}학년 ${st.cls}반</div><div style="font-size:140px;font-weight:900;line-height:1.1">${esc(name)} 학생</div><div style="font-size:78px;font-weight:700">들어오세요</div></div>
-  <div class="between" style="background:rgba(0,0,0,.18);border-radius:18px;padding:16px 24px;font-size:20px;align-items:center"><div>${ns ? `다음 순서 <b>${ns.grade}학년 ${ns.cls}반 ${esc(mask(ns.name))}</b> · ` : ''}기다리는 사람 ${queue().filter((x) => x.status === 'wait').length}명</div><div class="row"><span>${left}초 뒤 접수 화면으로 돌아가요</span><button class="btn ghost" data-act="kCloseCall">접수하기</button></div></div>
+  <div class="between" style="background:rgba(0,0,0,.18);border-radius:18px;padding:16px 24px;font-size:20px;align-items:center"><div>${ns ? `다음 순서 <b>${ns.grade}학년 ${ns.cls}반 ${esc(kName(ns))}</b> · ` : ''}기다리는 사람 ${queue().filter((x) => x.status === 'wait').length}명</div><div class="row"><span>${left}초 뒤 접수 화면으로 돌아가요</span><button class="btn ghost" data-act="kCloseCall">접수하기</button></div></div>
   <div class="k-foot noprint" style="padding:8px 0 0"><button style="color:#fff" data-act="kSound">${K.sound ? '소리 켜짐' : '소리 켜기'}</button></div></div>`;
 }
 function vKioskCode() {
@@ -705,6 +712,7 @@ async function kioskExit() {
   const v = await ask('학생 화면 끝내기', usePin ? '선생님 화면 잠금 번호를 넣으면 이 창의 학생 화면을 끝내요.' : '학교 코드 6자리를 넣으면 이 창의 학생 화면을 끝내요.', '끝내기', false, { type: 'password', mode: 'numeric', ph: usePin ? '잠금 번호' : '학교 코드' });
   if (v === null) return;
   if (v !== (usePin ? S.settings.pin : S.school.code)) { toast('번호가 달라요'); return; }
+  if (QK) { ss.del('knockKiosk'); location.replace(location.pathname); return; } // 1인 배치 태블릿에는 선생님 화면이 없어요
   ss.del('knockKiosk'); ss.set('knockUnlocked', '1'); go('start');
 }
 function resetKiosk() { Object.assign(K, { step: 'who', grade: null, cls: null, sid: null, parts: {}, sym: {}, since: 'now', doneAt: 0 }); }
@@ -1180,6 +1188,19 @@ function vSched() {
     </tbody></table></div></section>
   </div></main>`;
 }
+function kioskCardHtml() {
+  return `<section id="kioskCard" class="card stack" style="border:2px solid var(--teal)"><h2 style="font-size:19px">학생 화면(태블릿) 연결</h2>
+    <div class="cols" style="gap:24px;align-items:center">
+      <div style="flex:0 0 auto;text-align:center" class="stack"><div id="qrBox" style="width:200px;height:200px;margin:0 auto">${qrSvg(kioskUrl())}</div><div class="xs muted">태블릿 카메라로 찍으면 학생 화면이 열려요</div></div>
+      <div style="flex:1 1 320px;min-width:0" class="stack">
+        <div><div class="small muted">학교 코드</div><div style="font-size:40px;font-weight:900;letter-spacing:6px">${esc(S.school.code)}</div></div>
+        <ol style="margin:0;padding-left:20px;line-height:1.8;font-size:15px"><li>태블릿으로 QR을 찍거나, 똑똑! 학생 화면에서 학교 코드 6자리를 눌러요.</li><li>열린 화면을 <b>홈 화면에 추가</b>하면 '똑똑! 학생' 아이콘이 생겨요. 다음부터는 아이콘만 누르면 이 학교 학생 화면이 열려요.</li><li>'전체 화면'을 누르고 보건실 앞에 세워 두세요.</li></ol>
+        ${PCMODE ? '<div class="note g small"><b>1인 배치</b> · 태블릿에는 이름이 없어요. 학생은 학년·반·번호와 아픈 곳만 누르고, 이름은 보건실 PC의 명렬표에서 찾아 붙여요. 보건실 PC에서 똑똑일지가 열려 있어야 접수가 들어와요.</div>' : ''}<div class="note small">태블릿에서 처음 열 때는 <b>구글 로그인과 보건실 비밀번호</b>를 한 번 넣어요. 태블릿 전용 구글 계정을 쓰려면 위 '함께 쓰는 계정'에 먼저 더해 두세요.</div>
+        <div class="note g small">학생 화면에는 선생님 화면으로 가는 단추가 없어요. 끝낼 때는 화면 왼쪽 위 로고를 3초 동안 누른 뒤 ${S.settings.pin ? '잠금 번호' : '학교 코드'}를 넣어요.</div>
+        <div class="row"><input type="text" readonly value="${esc(kioskUrl())}" aria-label="학생 화면 주소" style="flex:1 1 260px" onfocus="this.select()"><button class="btn ghost" data-act="copyKiosk">주소 복사</button><a class="btn ghost" href="#kiosk-${S.school.code}" target="_blank" rel="noopener">새 창으로 열기 (시험)</a><button class="link" style="color:var(--or-d)" data-act="newKioskCode">학교 코드 바꾸기</button></div>
+      </div></div>
+  </section>`;
+}
 function vConfig() {
   const days = [1, 2, 3, 4, 5];
   const sxc = T.sxCat || SX_CATS[0]; const cbc = T.cbCat || SX_CATS[0];
@@ -1196,17 +1217,7 @@ function vConfig() {
   </section></div>
 
   ${window.CLOUD && window.CLOUD.cardHtml ? window.CLOUD.cardHtml() : ''}
-  <section id="kioskCard" class="card stack" style="border:2px solid var(--teal)"><h2 style="font-size:19px">학생 화면(태블릿) 연결</h2>
-    <div class="cols" style="gap:24px;align-items:center">
-      <div style="flex:0 0 auto;text-align:center" class="stack"><div id="qrBox" style="width:200px;height:200px;margin:0 auto">${qrSvg(kioskUrl())}</div><div class="xs muted">태블릿 카메라로 찍으면 학생 화면이 열려요</div></div>
-      <div style="flex:1 1 320px;min-width:0" class="stack">
-        <div><div class="small muted">학교 코드</div><div style="font-size:40px;font-weight:900;letter-spacing:6px">${esc(S.school.code)}</div></div>
-        <ol style="margin:0;padding-left:20px;line-height:1.8;font-size:15px"><li>태블릿으로 QR을 찍거나, 똑똑! 학생 화면에서 학교 코드 6자리를 눌러요.</li><li>열린 화면을 <b>홈 화면에 추가</b>하면 '똑똑! 학생' 아이콘이 생겨요. 다음부터는 아이콘만 누르면 이 학교 학생 화면이 열려요.</li><li>'전체 화면'을 누르고 보건실 앞에 세워 두세요.</li></ol>
-        <div class="note small">태블릿에서 처음 열 때는 <b>구글 로그인과 보건실 비밀번호</b>를 한 번 넣어요. 태블릿 전용 구글 계정을 쓰려면 위 '함께 쓰는 계정'에 먼저 더해 두세요.</div>
-        <div class="note g small">학생 화면에는 선생님 화면으로 가는 단추가 없어요. 끝낼 때는 화면 왼쪽 위 로고를 3초 동안 누른 뒤 ${S.settings.pin ? '잠금 번호' : '학교 코드'}를 넣어요.</div>
-        <div class="row"><input type="text" readonly value="${esc(kioskUrl())}" aria-label="학생 화면 주소" style="flex:1 1 260px" onfocus="this.select()"><button class="btn ghost" data-act="copyKiosk">주소 복사</button><a class="btn ghost" href="#kiosk-${S.school.code}" target="_blank" rel="noopener">새 창으로 열기 (시험)</a><button class="link" style="color:var(--or-d)" data-act="newKioskCode">학교 코드 바꾸기</button></div>
-      </div></div>
-  </section>
+${PCMODE && !(window.CLOUD && window.CLOUD.link && window.CLOUD.link()) ? '' : kioskCardHtml()}
 
   <section class="card stack"><div class="between"><h2 style="font-size:19px">명렬표 <span class="small muted" style="font-weight:400">${S.roster.length}명</span></h2>
     <div class="row"><button class="btn ghost" data-act="rosterTemplate">양식 내려받기</button><label class="btn" style="cursor:pointer">엑셀·CSV 올리기<input type="file" accept=".xlsx,.xls,.csv" data-act-change="rosterFile" style="display:none"></label></div></div>
@@ -1234,7 +1245,7 @@ function vConfig() {
     <div class="row" style="flex-wrap:nowrap"><input id="cqNew" type="text" placeholder="더할 처치" style="flex:1" data-enter="cqAdd"><button class="btn line" data-act="cqAdd">더하기</button></div>
   </section></div>
 
-  <section class="card stack"><h2 style="font-size:19px">자료 보관</h2><div class="small muted">기록은 보건실 비밀번호로 암호화되어 우리 학교 클라우드에 저장돼요. 그래도 학기마다 백업 파일을 내려받아 학교 컴퓨터에 보관해 두면 더 안전해요. 백업 파일은 암호화되지 않으니 잘 보관해 주세요.</div>
+  <section class="card stack"><h2 style="font-size:19px">자료 보관</h2><div class="small muted">${PCMODE ? '기록은 보건실 비밀번호로 암호화되어 보건실 PC의 기록 폴더에 저장되고, 날짜별 백업도 그 폴더에 쌓여요. 그래도 학기마다 아래 백업 파일을 내려받아 USB 같은 다른 곳에 보관해 두면 더 안전해요. 백업 파일은 암호화되지 않으니 잘 보관해 주세요.' : `기록은 보건실 비밀번호로 암호화되어 우리 학교 클라우드에 저장돼요. 그래도 학기마다 백업 파일을 내려받아 학교 컴퓨터에 보관해 두면 더 안전해요. 백업 파일은 암호화되지 않으니 잘 보관해 주세요.`}</div>
     <div class="row"><button class="btn ghost" data-act="backup">백업 파일 내려받기</button><label class="btn ghost" style="cursor:pointer">백업 파일로 되살리기<input type="file" accept=".json" data-act-change="restore" style="display:none"></label><button class="btn warn" data-act="wipe">모든 자료 지우기</button></div>
     <div class="xs muted">판 ${VERSION} · ${esc(creditText())} · 교육용으로 자유롭게 쓸 수 있어요</div></section>
   </div></main>`;
@@ -1467,9 +1478,14 @@ const A = {
     if (presence().away) { toast('지금은 접수를 받지 않아요'); render(); return; }
     const picked = Object.keys(K.parts).filter((k) => K.parts[k]); const syms = allowedSyms(picked).filter((s) => K.sym[s]); if (!syms.length) return;
     const v = { id: uid(), sid: st.id, snap: snap(st), at: now(), parts: picked, sym: syms, since: K.since, status: 'wait' };
-    S.visits.push(v); save(); K.lastVid = v.id; K.step = 'done'; K.doneAt = now(); render();
+    if (QK) { // 1인 배치: 학년·반·번호와 증상만 암호화해서 보건실 PC로 보내요 (이름은 보내지 않아요)
+      const e = { id: v.id, g: st.grade, c: st.cls, n: st.num, at: v.at, parts: picked, sym: syms, since: K.since };
+      K.pending = (K.pending || []).concat([{ id: v.id, sid: '', snap: { grade: st.grade, cls: st.cls, num: st.num, name: '' }, at: v.at, status: 'wait' }]);
+      S.visits.push(K.pending[K.pending.length - 1]);
+      window.CLOUD.qAdd(e).catch(() => toast('접수를 보내지 못했어요 · 보건실 문을 두드려 주세요'));
+    } else { S.visits.push(v); save(); } K.lastVid = v.id; K.step = 'done'; K.doneAt = now(); render();
   },
-  kCloseCall: () => { S.call = null; save(); render(); },
+  kCloseCall: () => { S.call = null; if (!QK) save(); render(); },
   // 선생님
   callNext: () => { const n = queue().find((x) => x.status === 'wait'); if (!n) return; A.callThis(n.id); },
   callThis: (id) => { const v = S.visits.find((x) => x.id === id); if (!v) return; T.logDate = ymd(now()); T.calM = null; startRow(v); S.call = { vid: v.id, at: now() }; save(); render(); toast(`${(v.snap || {}).name} 학생을 불렀어요`); },
@@ -1733,7 +1749,7 @@ document.addEventListener('input', (e) => {
 document.addEventListener('change', (e) => { const el = e.target; if (el.dataset && (el.dataset.bindSched || el.dataset.bindForm === 'exp'))  render(); });
 
 /* ---------- 시작 (클라우드 연결 뒤에 시작해요) ---------- */
-var BOOTED = false, PENDING_RENDER = false;
+var BOOTED = false, PENDING_RENDER = false, HOLD = false;
 const typing = () => { const a = document.activeElement; return !!(a && a.matches && a.matches('input,textarea,select')); };
 document.addEventListener('focusout', () => { if (!PENDING_RENDER) return; setTimeout(() => { if (!PENDING_RENDER || typing()) return; PENDING_RENDER = false; render(); }, 60); });
 A.demoExit = async () => {
@@ -1756,7 +1772,43 @@ window.KNOCK = {
     const strip = (list) => { let n = 0; (list || []).forEach((st) => { if (st.guardians) { delete st.guardians; n++; } }); return n; };
     if (strip(S.roster) + (S.archives || []).reduce((a, ar) => a + strip(ar.roster), 0)) save(); if (!location.hash) location.hash = 'start'; kioskGate(); render(); },
   refresh: () => { if (!BOOTED) return; if (route() !== 'kiosk' && typing()) { PENDING_RENDER = true; return; } if (route() === 'kiosk' && !K.authed) kioskGate(); render(); },
-  route, ask, toast, SYMBOL, esc
+  route, ask, toast, SYMBOL, esc, ymd, now,
+  pc: PCMODE,
+  hold: (b) => { HOLD = !!b; if (!HOLD && BOOTED) render(); },
+  backup: () => A.backup(),
+  // 1인 배치 · 보건실 PC: 태블릿으로 보낼 정보 (이름·기록 없이 학년·반·번호와 순서만)
+  kioskInfo: () => {
+    const shape = {}; for (const st of S.roster) { const k = st.grade + '-' + st.cls; (shape[k] = shape[k] || { g: st.grade, c: st.cls, nums: [] }).nums.push(st.num); }
+    Object.values(shape).forEach((x) => x.nums.sort((a, b) => a - b));
+    const row = (v, st) => { const sn = v.snap || {}; return { id: v.id, at: v.at, status: st || v.status, g: sn.grade, c: sn.cls, n: sn.num }; };
+    const q = queue().map((v) => row(v));
+    const cv = S.call && S.visits.find((x) => x.id === S.call.vid);
+    if (cv && !q.some((x) => x.id === cv.id)) q.push(row(cv, 'called')); // 부르는 학생 (번호만)
+    const ids = todayVisits().map((v) => v.id); // 이미 받은 접수 (태블릿이 '보내는 중' 표시를 지워요)
+    return { day: ymd(now()), school: { name: S.school.name, code: S.school.code, year: S.school.year }, schedule: S.schedule, periods: S.periods, override: S.override,
+      settings: { maskName: S.settings.maskName, chime: S.settings.chime }, shape: Object.values(shape), call: S.call ? { vid: S.call.vid, at: S.call.at } : null, q, ids };
+  },
+  // 1인 배치 · 보건실 PC: 태블릿에서 온 접수를 명렬표의 이름과 이어 붙여요
+  addQueued: (e) => {
+    if (S.visits.some((v) => v.id === e.id)) return false;
+    const st = S.roster.find((x) => x.grade === e.g && x.cls === e.c && x.num === e.n);
+    const sn = st ? snap(st) : { grade: e.g, cls: e.c, num: e.n, name: e.n + '번 (명렬표에 없음)' };
+    S.visits.push({ id: e.id, sid: st ? st.id : '', snap: sn, at: e.at || now(), parts: e.parts || [], sym: e.sym || [], since: e.since || 'now', status: 'wait' });
+    save(); if (BOOTED) { if (typing()) PENDING_RENDER = true; else render(); }
+    return true;
+  },
+  // 1인 배치 · 학생 태블릿: 보건실 PC가 보낸 정보로 화면을 꾸며요
+  setKiosk: (info) => {
+    QK = true;
+    const base = blankState(); const fresh = !!(info && info.day === ymd(now()));
+    const roster = []; for (const x of (info && info.shape) || []) for (const n of x.nums) roster.push({ id: `q${x.g}-${x.c}-${n}`, grade: x.g, cls: x.c, num: n, name: '' });
+    const vis = fresh ? (info.q || []).map((x) => ({ id: x.id, sid: '', snap: { grade: x.g, cls: x.c, num: x.n, name: '' }, at: x.at, status: x.status })) : [];
+    const ids = new Set(vis.map((v) => v.id).concat((info && info.ids) || [])); const today = ymd(now());
+    K.pending = (K.pending || []).filter((p) => !ids.has(p.id) && ymd(p.at) === today);
+    S = Object.assign(base, { school: Object.assign(base.school, (info && info.school) || {}), schedule: (info && info.schedule) || base.schedule, periods: (info && info.periods) || base.periods,
+      override: (info && info.override) || base.override, settings: Object.assign(base.settings, (info && info.settings) || {}), roster, visits: vis.concat(K.pending), call: fresh ? info.call : null });
+    if (BOOTED) { kioskGate(); render(); }
+  }
 };
 document.getElementById('app').innerHTML = '<div class="wrap" style="max-width:520px"><div class="card" style="margin-top:60px;text-align:center"><p class="muted">연결하는 중…</p></div></div>';
 setTimeout(() => { if (!window.CLOUD_LOADED) document.getElementById('app').innerHTML = '<div class="wrap" style="max-width:520px"><div class="card stack" style="margin-top:60px"><h2 style="font-size:20px">화면을 불러오지 못했어요</h2><p class="muted small" style="margin:0">브라우저가 너무 오래됐거나 인터넷 연결이 불안정해요. 최신 크롬·사파리·엣지에서 다시 열어 주세요.</p><button class="btn" onclick="location.reload()">다시 열기</button></div></div>'; }, 20000);

@@ -1,5 +1,7 @@
-// 똑똑! 클라우드 연결 (파이어베이스) — 0.4.0
-// 학교마다 자기 파이어베이스 프로젝트를 연결해서 써요. 앱 주소는 모든 학교가 같아요.
+// 똑똑! 저장 연결 — 0.9.0
+// 2인 배치(cloud): 학교마다 자기 파이어베이스 프로젝트에 모든 기록을 암호화해서 저장해요.
+// 1인 배치(pc): 기록은 보건실 PC의 기록 폴더(예: D:\똑똑일지)에 암호 파일로만 저장해요.
+//   학생 태블릿을 쓰면 학년·반·번호·아픈 곳만 암호화해서 파이어베이스를 잠깐 거쳐 가고, PC가 받으면 바로 지워요.
 // 모든 학생 정보는 보건실 비밀번호로 이 기기에서 암호화한 뒤에 올려요.
 // 파이어베이스에는 알아볼 수 없는 암호문과 저장 시각만 남아요.
 window.CLOUD_LOADED = true;
@@ -58,19 +60,27 @@ function useConfig(c) {
   history.replaceState(null, '', location.pathname + location.hash);
 })();
 const CFG = readConfig();
+let MODE = lsGet('knock.mode'); if (MODE === null) MODE = CFG ? 'cloud' : ''; if (MODE === 'choose') MODE = '';
+const ISK = KN.route() === 'kiosk';
+const PCT = MODE === 'pc' && !DEMO && !ISK;  // 1인 배치 · 보건실 PC
+const PQK = MODE === 'pc' && !DEMO && ISK;   // 1인 배치 · 학생 태블릿
 const SYNC_KEY = CFG ? 'knock.sync.' + CFG.projectId : '';
 if (CFG && !lsGet(SYNC_KEY) && lsGet('knock.sync')) { lsSet(SYNC_KEY, lsGet('knock.sync')); lsDel('knock.sync'); } // 0.3.0판에서 옮겨요
 
 /* ---------------- 화면 (연결 전) ---------------- */
 const $app = () => document.getElementById('app');
+let FB_PHASE = false; // 1인 배치 PC: 기록 폴더를 연 뒤 태블릿 연결(파이어베이스)을 확인하는 중
 function gate(inner, wide) {
+  const skip = PCT && FB_PHASE ? '<button class="link small" id="cgSkip" style="align-self:flex-start;color:var(--muted)">태블릿 연결은 건너뛰고 기록만 열기</button>' : '';
   $app().innerHTML = `<div class="wrap" style="max-width:${wide ? 640 : 520}px"><div class="card stack" style="margin-top:50px">
-    <div class="row">${KN.SYMBOL(48)}<div><h1 style="font-size:26px;font-weight:900">똑똑!</h1><div class="muted b">보건실 접수 도우미</div></div></div>${inner}</div></div>`;
+    <div class="row">${KN.SYMBOL(48)}<div><h1 style="font-size:26px;font-weight:900">똑똑!</h1><div class="muted b">보건실 접수 도우미${PCT || PQK ? ' · 1인 배치' : ''}</div></div></div>${PCT && FB_PHASE ? '<div class="tag t" style="align-self:flex-start">학생 태블릿 연결</div>' : ''}${inner}${skip}</div></div>`;
+  const sk = document.getElementById('cgSkip'); if (sk) sk.onclick = () => { FBST = 'skip'; bootPC(); };
 }
 const msg = (t) => gate(`<p class="muted" style="margin:0">${t}</p>`);
 const errBox = (t) => t ? `<div class="note small" style="color:var(--or-d)">${esc(t)}</div>` : '';
 
 function showConnect(err) {
+  if (PQK) { gate(`<h2 style="font-size:20px;margin:0">아직 보건실 PC와 연결되지 않았어요</h2><p class="muted small" style="margin:0;line-height:1.7">보건실 PC의 똑똑일지 <b>설정 › 학생 화면(태블릿) 연결</b>에 있는 QR을 이 태블릿으로 찍어 주세요.</p>`); return; }
   gate(`<h2 style="font-size:20px;margin:0">우리 학교 연결하기</h2>
     <p class="muted small" style="margin:0;line-height:1.7">똑똑!은 학교마다 <b>자기 파이어베이스</b>에 기록을 저장해요. 처음 설치하는 학교는 <a href="guide.html" target="_blank" rel="noopener" style="color:var(--teal);font-weight:700">설치 안내</a>를 따라 파이어베이스를 만든 뒤, 받은 <code>firebaseConfig</code>를 아래에 통째로 붙여 넣어요.</p>
     <textarea id="cgCfg" rows="8" placeholder="const firebaseConfig = {&#10;  apiKey: &quot;…&quot;,&#10;  authDomain: &quot;…&quot;,&#10;  projectId: &quot;…&quot;,&#10;  …&#10;};" style="font-family:monospace;font-size:13px"></textarea>
@@ -101,6 +111,8 @@ const { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRed
 const { getFirestore, doc, getDoc, setDoc, updateDoc, arrayUnion, arrayRemove, collection, query, where, onSnapshot, writeBatch, serverTimestamp, Timestamp } = fbFs || {};
 
 function offlineGate(text) {
+  if (PCT) { FBST = 'off'; bootPC(); return; } // 기록은 PC에 있으니 그대로 열어요
+  if (PQK) { gate(`<p style="margin:0">${text}</p><button class="btn big" id="cgRetry">다시 연결하기</button>`); document.getElementById('cgRetry').onclick = () => location.reload(); return; }
   const st = lsGet(SYNC_KEY);
   gate(`<p style="margin:0">${text}</p>
     <div class="row"><button class="btn big" id="cgRetry">다시 연결하기</button>${st ? '<button class="btn big ghost" id="cgLocal">이 기기 자료로 열기</button>' : ''}</div>
@@ -118,7 +130,8 @@ async function derive(pw, salt, iter) {
   return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: unb64(salt), iterations: iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
 let KEYC = null;
-async function enc(str) { const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, KEYC, te.encode(str)); return { iv: b64(iv), d: b64(ct) }; }
+async function encWith(key, str) { const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, te.encode(str)); return { iv: b64(iv), d: b64(ct) }; }
+const enc = (str) => encWith(KEYC, str);
 async function decWith(key, iv, d) { return td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(iv) }, key, unb64(d))); }
 async function keyOk(key, cfg) { try { return (await decWith(key, cfg.check.iv, cfg.check.d)) === 'knock-ok'; } catch (e) { return false; } }
 
@@ -129,6 +142,7 @@ const keyName = (salt) => 'key-' + (CFG ? CFG.projectId : '') + '-' + salt;
 const idbGet = (k) => idbDo('readonly', (s) => s.get(k));
 const idbPut = (k, v) => idbDo('readwrite', (s) => s.put(v, k));
 const idbClear = () => idbDo('readwrite', (s) => s.clear());
+const idbDel = (k) => idbDo('readwrite', (s) => s.delete(k));
 
 /* ---------------- 묶음 나누기 ---------------- */
 let SY = null; // { salt, lastU, acked: { p: {}, v: {} } }
@@ -164,6 +178,14 @@ function setStatus(s) { STATUS = s; drawBadge(); const el = document.getElementB
 function drawBadge() {
   const kiosk = KN.route() === 'kiosk';
   badge.style.display = KN.booted() && !kiosk && !DEMO ? 'block' : 'none';
+  if (!KN.booted()) return;
+  if (PCT) {
+    badge.textContent = (FILE_TEXT[FSTAT] || '') + (CFG ? ' · ' + (FB_TEXT[FBST] || '') : '');
+    badge.style.color = FSTAT === 'err' || FBST === 'off' ? 'var(--or-d)' : 'var(--teal-d)';
+    const el = document.getElementById('pcLast'); if (el) el.textContent = LAST_SAVE ? new Date(LAST_SAVE).toLocaleString('ko-KR') : '-';
+    const f = document.getElementById('pcFbSt'); if (f) f.textContent = FB_TEXT[FBST] || '';
+    return;
+  }
   badge.textContent = STATUS_TEXT[STATUS] || '';
   badge.style.color = STATUS === 'off' || STATUS === 'err' ? 'var(--or-d)' : 'var(--teal-d)';
 }
@@ -175,23 +197,31 @@ badge.onclick = () => {
 
 /* ---------------- 설정 화면의 '클라우드 연결' 칸 ---------------- */
 const isOwner = () => !!(USER && OWNER && OWNER.uid === USER.uid);
-function cardHtml() {
-  if (!CFG || DEMO) return '';
+function membersHtml() {
   const members = (OWNER && OWNER.emails) || [];
-  return `<section id="cloudCard" class="card stack"><h2 style="font-size:19px">클라우드 연결</h2>
+  return `<div class="stack" style="gap:8px"><div class="b small">함께 쓰는 계정</div>
+      <div class="xs muted">${PCT ? '학생 태블릿에서 로그인할 구글 계정(태블릿 전용 계정 등)을 여기에 더해 두세요.' : '태블릿 전용 구글 계정이나 다른 보건 선생님 계정을 더하면 그 계정으로도 열 수 있어요.'} 기록을 보려면 보건실 비밀번호도 알아야 해요.</div>
+      ${members.length ? `<div class="chips">${members.map((m) => `<span class="tag">${esc(m)}${isOwner() ? ` <button class="link xs" data-cloud="memberDel" data-email="${esc(m)}" aria-label="${esc(m)} 빼기">빼기</button>` : ''}</span>`).join('')}</div>` : '<div class="xs muted">아직 없어요</div>'}
+      ${isOwner() ? `<div class="row" style="flex-wrap:nowrap"><input id="cgMemberIn" type="email" placeholder="더할 구글 계정 (예: knock.tablet@gmail.com)" style="flex:1"><button class="btn line" data-cloud="memberAdd">더하기</button></div>` : (USER ? '<div class="xs muted">함께 쓰는 계정은 관리 계정만 바꿀 수 있어요.</div>' : '')}
+    </div>`;
+}
+const modeBtn = (to) => `<div class="row" style="border-top:1px solid var(--line);padding-top:10px"><button class="link small" data-cloud="modeChange">저장 방식 바꾸기 (${to}로)</button></div>`;
+function cardHtml() {
+  if (DEMO) return '';
+  if (PCT) return pcCardHtml();
+  if (!CFG) return '';
+  return `<section id="cloudCard" class="card stack"><h2 style="font-size:19px">저장 방식 · 2인 배치 (클라우드)</h2>
+    <div class="note small" style="line-height:1.7">학생 이름과 건강 정보를 학교 밖 클라우드에 저장하는 방식이에요. 학생·보호자 <b>개인정보 수집·이용 동의</b>를 받았는지 확인해 주세요. <a href="consent.html" target="_blank" rel="noopener" style="color:var(--teal);font-weight:700">동의서 양식</a></div>
     <div class="small" style="line-height:1.8">연결된 파이어베이스: <b>${esc(CFG.projectId)}</b><br>
       로그인 계정: <b>${esc(USER ? USER.email : '-')}</b> ${USER ? (isOwner() ? '<span class="tag t">관리 계정</span>' : '<span class="tag">함께 쓰는 계정</span>') : ''}<br>
       상태: <span id="cgStatus">${STATUS_TEXT[STATUS]}</span></div>
-    <div class="stack" style="gap:8px"><div class="b small">함께 쓰는 계정</div>
-      <div class="xs muted">태블릿 전용 구글 계정이나 다른 보건 선생님 계정을 더하면 그 계정으로도 열 수 있어요. 기록을 보려면 보건실 비밀번호도 알아야 해요.</div>
-      ${members.length ? `<div class="chips">${members.map((m) => `<span class="tag">${esc(m)}${isOwner() ? ` <button class="link xs" data-cloud="memberDel" data-email="${esc(m)}" aria-label="${esc(m)} 빼기">빼기</button>` : ''}</span>`).join('')}</div>` : '<div class="xs muted">아직 없어요</div>'}
-      ${isOwner() ? `<div class="row" style="flex-wrap:nowrap"><input id="cgMemberIn" type="email" placeholder="더할 구글 계정 (예: knock.tablet@gmail.com)" style="flex:1"><button class="btn line" data-cloud="memberAdd">더하기</button></div>` : '<div class="xs muted">함께 쓰는 계정은 관리 계정만 바꿀 수 있어요.</div>'}
-    </div>
+    ${membersHtml()}
     <div class="stack" style="gap:6px"><div class="b small">다른 PC·휴대폰 연결</div>
       <div class="xs muted">이 주소를 다른 기기에서 열면 우리 학교 클라우드로 바로 연결돼요. 학생 화면(태블릿)은 아래 QR을 쓰세요.</div>
       <div class="row"><input type="text" readonly value="${esc(teacherLink())}" style="flex:1 1 260px" onfocus="this.select()"><button class="btn ghost" data-cloud="copyLink">주소 복사</button></div></div>
     <div class="row"><button class="btn ghost" data-cloud="logout">이 기기에서 로그아웃</button><button class="link" style="color:var(--or-d)" data-cloud="disconnect">다른 학교로 연결 바꾸기</button></div>
     <div class="xs muted">로그아웃하면 이 기기에 남은 기록 사본과 보관한 열쇠를 지워요. 클라우드의 기록은 그대로 있어요.</div>
+    ${modeBtn('1인 배치 · PC 저장')}
   </section>`;
 }
 const teacherLink = () => location.origin + location.pathname + '?fb=' + linkOf(CFG) + '#start';
@@ -210,6 +240,19 @@ document.addEventListener('click', async (e) => {
   if (act === 'copyLink') { try { await navigator.clipboard.writeText(teacherLink()); KN.toast('주소를 복사했어요'); } catch (er) { KN.toast('복사하지 못했어요 · 주소를 직접 골라 복사해 주세요'); } }
   if (act === 'logout') { if (await KN.ask('이 기기에서 로그아웃할까요?', '이 기기에 남은 기록 사본과 보관한 열쇠를 지워요. 다시 쓰려면 구글 로그인과 보건실 비밀번호를 넣어요.', '로그아웃', true)) leave(false); }
   if (act === 'disconnect') { if (await KN.ask('다른 학교로 연결을 바꿀까요?', '이 기기에서 로그아웃하고 연결 설정도 지워요. 지금 학교 클라우드의 기록은 그대로 있어요.', '연결 바꾸기', true)) leave(true); }
+  if (act === 'modeChange') { changeMode(); return; }
+  if (act === 'pcFbConnect') {
+    const c = parseConfig(document.getElementById('pcCfg').value);
+    if (!c) { KN.toast('설정값을 읽지 못했어요 · apiKey, projectId, appId가 있는지 확인해 주세요'); return; }
+    lsSet(CFG_KEY, JSON.stringify(c)); await flushFile(); location.reload(); return;
+  }
+  if (act === 'pcFbRetry') { await flushFile(); location.reload(); return; }
+  if (act === 'pcFbForget') {
+    if (!(await KN.ask('태블릿 연결을 끊을까요?', '학생 태블릿에서 접수를 받지 않아요. 기록 폴더의 기록은 그대로 있어요. 다시 쓰려면 firebaseConfig를 다시 붙여 넣어요.', '연결 끊기', true))) return;
+    if (auth) await signOut(auth).catch(() => {});
+    lsDel(CFG_KEY); await flushFile(); location.reload(); return;
+  }
+  if (act === 'pcBackupNow') { await flushFile(true); KN.toast(FSTAT === 'ok' ? '오늘 날짜 백업을 기록 폴더에 저장했어요' : '저장하지 못했어요'); return; }
   if (act === 'memberAdd') {
     const inp = document.getElementById('cgMemberIn'); const em = (inp.value || '').trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { KN.toast('구글 계정 이메일을 적어 주세요'); return; }
@@ -265,10 +308,9 @@ window.CLOUD = {
 };
 window.addEventListener('pagehide', () => { if (myEdit.vid) { myEdit.vid = null; writePresence(); } });
 
-if (DEMO) KN.boot();
-else if (!CFG) showConnect();
-else if (!fbApp) offlineGate('인터넷에 연결되지 않아 클라우드에 접속하지 못했어요.');
-else {
+// (시작은 이 파일 맨 끝에서 해요)
+function fbStart() {
+  if (!fbApp) { offlineGate('인터넷에 연결되지 않아 클라우드에 접속하지 못했어요.'); return; }
   const app = initializeApp(CFG);
   auth = getAuth(app);
   db = getFirestore(app);
@@ -283,9 +325,9 @@ else {
 
 /* ---------------- 로그인 ---------------- */
 function showLogin(err) {
-  gate(`<p class="muted" style="margin:0;line-height:1.6">보건실 구글 계정으로 로그인해 주세요.<br><span class="xs">연결된 학교 클라우드: ${esc(CFG.projectId)}</span></p>
+  gate(`<p class="muted" style="margin:0;line-height:1.6">${PQK ? '학생 태블릿을 연결해요. 보건실에서 더해 둔 구글 계정으로 로그인해 주세요.' : PCT ? '학생 태블릿에서 들어온 접수를 받으려면 보건실 구글 계정으로 로그인해 주세요.' : '보건실 구글 계정으로 로그인해 주세요.'}<br><span class="xs">연결된 학교 클라우드: ${esc(CFG.projectId)}</span></p>
     <button class="btn big" id="cgLogin">Google 계정으로 로그인</button>${errBox(err)}
-    ${demoBtn}<button class="link small" id="cgChange" style="align-self:flex-start;color:var(--muted)">다른 학교로 연결 바꾸기</button>`);
+    ${PCT || PQK ? '' : demoBtn}${PCT ? '' : '<button class="link small" id="cgChange" style="align-self:flex-start;color:var(--muted)">다른 학교로 연결 바꾸기</button>'}`);
   bindDemo();
   document.getElementById('cgLogin').onclick = async () => {
     try { await signInWithPopup(auth, new GoogleAuthProvider()); }
@@ -296,7 +338,7 @@ function showLogin(err) {
       if (e.code !== 'auth/popup-closed-by-user') showLogin('로그인하지 못했어요 (' + e.code + ')');
     }
   };
-  document.getElementById('cgChange').onclick = () => leave(true);
+  const ch = document.getElementById('cgChange'); if (ch) ch.onclick = () => leave(true);
 }
 const rulesHelp = '<div class="note small" style="line-height:1.7">처음 설치 중이라면 파이어베이스 <b>Firestore → 규칙</b>에 <a href="guide.html#rules" target="_blank" rel="noopener" style="color:var(--teal);font-weight:700">설치 안내의 보안 규칙</a>을 붙여 넣고 <b>게시</b>했는지 확인해 주세요.</div>';
 function showDenied() {
@@ -344,12 +386,14 @@ async function unlock() {
     if (e.code === 'permission-denied') { showDenied(); return; }
     offlineGate('클라우드에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.'); return;
   }
+  if (!cfg && PCT && PW && isOwner()) { await makeCrypto(PW); return; } // 1인 배치: 기록 폴더 비밀번호를 그대로 써요
   if (!cfg) {
     if (!isOwner()) { gate('<p style="margin:0">아직 관리 계정이 보건실 비밀번호를 만들지 않았어요. 관리 계정으로 먼저 열어 주세요.</p><button class="btn big" id="cgRe">다시 확인</button>'); document.getElementById('cgRe').onclick = () => unlock(); return; }
     showCreate(); return;
   }
   const saved = await idbGet(keyName(cfg.salt));
-  if (saved && await keyOk(saved, cfg)) { KEYC = saved; start(cfg, false); return; }
+  if (saved && await keyOk(saved, cfg)) { KEYC = saved; afterKey(cfg, false); return; }
+  if (PCT && PW) { const k = await derive(PW, cfg.salt, cfg.iter); if (await keyOk(k, cfg)) { KEYC = k; await idbPut(keyName(cfg.salt), k); afterKey(cfg, false); return; } }
   showEnter(cfg);
 }
 
@@ -371,13 +415,7 @@ function showCreate(err) {
     try {
       const again2 = await getDoc(doc(db, 'meta', 'crypto'));
       if (again2.exists()) { showEnter(again2.data(), '다른 기기에서 이미 비밀번호를 만들었어요. 그 비밀번호를 넣어 주세요.'); return; }
-      const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
-      KEYC = await derive(a, salt, ITER);
-      const check = await enc('knock-ok');
-      const cfg = { v: 1, salt, iter: ITER, check };
-      await setDoc(doc(db, 'meta', 'crypto'), { ...cfg, createdAt: serverTimestamp() });
-      await idbPut(keyName(salt), KEYC);
-      start(cfg, true);
+      await makeCrypto(a);
     } catch (e) { showCreate('만들지 못했어요 (' + (e.code || e.message) + ')'); }
   };
   document.getElementById('cgMake').onclick = go;
@@ -386,7 +424,7 @@ function showCreate(err) {
 
 function showEnter(cfg, err) {
   gate(`<h2 style="font-size:20px;margin:0">보건실 비밀번호</h2>
-    <p class="muted small" style="margin:0">이 기기에서 처음 열 때 한 번 넣어요.</p>
+    <p class="muted small" style="margin:0">${PCT ? '태블릿 연결에 쓰는 보건실 비밀번호가 기록 폴더 비밀번호와 달라요. 태블릿 연결 때 만든 비밀번호를 넣어 주세요.' : '이 기기에서 처음 열 때 한 번 넣어요.'}</p>
     <input id="cgPw" type="password" placeholder="보건실 비밀번호" autocomplete="current-password">
     <label class="row small" style="gap:8px;cursor:pointer"><input id="cgRemember" type="checkbox" checked style="width:auto"> 이 기기에서 기억하기 (다음부터 묻지 않아요)</label>
     ${errBox(err)}
@@ -398,11 +436,26 @@ function showEnter(cfg, err) {
     const key = await derive(pw, cfg.salt, cfg.iter);
     if (!(await keyOk(key, cfg))) { showEnter(cfg, '비밀번호가 달라요'); return; }
     KEYC = key; if (remember) await idbPut(keyName(cfg.salt), key);
-    start(cfg, false);
+    afterKey(cfg, false);
   };
   document.getElementById('cgOpen').onclick = go;
   document.getElementById('cgPw').onkeydown = (e) => { if (e.key === 'Enter') go(); };
   setTimeout(() => document.getElementById('cgPw')?.focus(), 30);
+}
+
+async function makeCrypto(pw) {
+  const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
+  KEYC = await derive(pw, salt, ITER);
+  const check = await enc('knock-ok');
+  const cfg = { v: 1, salt, iter: ITER, check };
+  await setDoc(doc(db, 'meta', 'crypto'), { ...cfg, createdAt: serverTimestamp() });
+  await idbPut(keyName(salt), KEYC);
+  afterKey(cfg, true);
+}
+function afterKey(cfg, created) {
+  if (PCT) { startPCQueue(); return; }
+  if (PQK) { startQK(); return; }
+  start(cfg, created);
 }
 
 /* ---------------- 받기 ---------------- */
@@ -577,3 +630,331 @@ async function push() {
     if (again) { again = false; push(); }
   }
 }
+
+/* =====================================================================
+   저장 방식 고르기 (처음 한 번)
+   ===================================================================== */
+const cardBtn = 'text-align:left;border:2px solid var(--line);border-radius:16px;background:#fff;padding:16px 18px;cursor:pointer;font:inherit;color:inherit;display:flex;flex-direction:column;gap:6px;width:100%';
+function showChoose() {
+  gate(`<h2 style="font-size:21px;margin:0">우리 학교 보건실은 어떻게 쓰나요?</h2>
+    <p class="muted small" style="margin:0;line-height:1.7">저장하는 곳만 다르고 접수·보건일지·요보호·약품·통계 기능은 똑같아요. 나중에 백업 파일로 옮겨서 바꿀 수도 있어요.</p>
+    <button id="mPc" style="${cardBtn}"><span class="row" style="gap:8px"><b style="font-size:18px">보건교사 1명 · 1인 배치</b><span class="tag t">PC 저장</span></span>
+      <span class="small" style="line-height:1.6">기록을 <b>보건실 PC의 D드라이브 폴더</b>에만 암호화해서 저장해요. 학생 이름과 건강 기록이 학교 밖으로 나가지 않아요.</span>
+      <span class="xs muted" style="line-height:1.6">크롬·엣지 필요 · 날짜별 자동 백업 · 학생 태블릿은 골라서 써요 (학년·반·번호와 아픈 곳만 잠깐 거쳐 가요)</span></button>
+    <button id="mCloud" style="${cardBtn}"><span class="row" style="gap:8px"><b style="font-size:18px">보건교사 2명 · 2인 배치</b><span class="tag">클라우드 저장</span></span>
+      <span class="small" style="line-height:1.6">두 선생님이 각자 PC에서 함께 입력해요. 기록을 학교 구글 계정의 <b>파이어베이스(서울)</b>에 암호화해서 저장해요.</span>
+      <span class="xs muted" style="line-height:1.6">파이어베이스 만들기 필요 · <b>개인정보 수집·이용 동의서</b>와 학교 절차가 필요할 수 있어요</span></button>
+    ${demoBtn}`, true);
+  bindDemo();
+  document.getElementById('mPc').onclick = () => { lsSet('knock.mode', 'pc'); location.reload(); };
+  document.getElementById('mCloud').onclick = showCloudNotice;
+}
+function showCloudNotice() {
+  gate(`<h2 style="font-size:20px;margin:0">2인 배치 · 시작하기 전에 확인해 주세요</h2>
+    <div class="note or small" style="line-height:1.7">학생의 <b>이름과 건강 정보</b>(증상·처치·요보호 질환 등)를 학교 밖 클라우드(<b>Google Firebase, 서울</b>)에 저장해요. 보건실 비밀번호로 암호화해서 올리지만, 학교에 따라 아래 절차가 필요할 수 있어요.</div>
+    <ul class="small" style="margin:0;padding-left:20px;line-height:1.8">
+      <li>학생·보호자의 <b>개인정보 수집·이용 동의</b>, 건강 정보(민감정보)는 <b>따로 동의</b> · 만 14세 미만은 <b>보호자(법정대리인) 동의</b></li>
+      <li>Google에 저장을 맡기는 <b>개인정보 처리 위탁</b>을 학교 개인정보 처리방침에 알리기</li>
+      <li>학교 방침에 따라 <b>학교운영위원회 심의</b>나 학교 개인정보 보호 담당자 확인</li></ul>
+    <a class="btn ghost" href="consent.html" target="_blank" rel="noopener" style="align-self:flex-start">동의서 양식 보기 · 내려받기</a>
+    <div class="xs muted" style="line-height:1.6">양식은 참고용 초안이에요. 학교 개인정보 보호 담당자와 확인한 뒤 학교에 맞게 고쳐 쓰세요. 절차가 부담되면 1인 배치(PC 저장)를 골라도 돼요.</div>
+    <label class="row small" style="gap:8px;cursor:pointer"><input id="mAgree" type="checkbox" style="width:auto"> 위 내용을 확인했어요</label>
+    <div class="row"><button class="btn big" id="mGo" disabled>계속하기</button><button class="btn big ghost" id="mBack">뒤로</button></div>`, true);
+  document.getElementById('mAgree').onchange = (e) => { document.getElementById('mGo').disabled = !e.target.checked; };
+  document.getElementById('mBack').onclick = showChoose;
+  document.getElementById('mGo').onclick = () => { lsSet('knock.mode', 'cloud'); if (CFG) location.reload(); else showConnect(); };
+}
+async function changeMode() {
+  const to = PCT ? '2인 배치(클라우드)' : '1인 배치(PC 저장)';
+  const ok = await KN.ask('저장 방식을 바꿀까요?', `${to}로 바꿔요. 먼저 지금 기록을 <b>백업 파일</b>로 내려받아요. 새 방식으로 연결한 뒤 설정 › 자료 보관 › <b>백업 파일로 되살리기</b>에 그 파일을 넣으면 기록이 옮겨져요. 지금 저장된 곳의 기록은 지우지 않아요.`, '백업 받고 바꾸기', true);
+  if (!ok) return;
+  KN.backup();
+  if (PCT) { await flushFile(); await idbDel('pc-dir'); await idbDel('pc-key'); }
+  else { lsDel(KN.KEY); Object.keys(localStorage).filter((k) => k.startsWith('knock.sync')).forEach(lsDel); }
+  lsSet('knock.mode', 'choose');
+  setTimeout(() => location.replace(location.pathname), 1500);
+}
+
+/* =====================================================================
+   1인 배치 · 보건실 PC의 기록 폴더 (크롬·엣지 File System Access API)
+   기록 폴더/똑똑일지.knock  ← 보건실 비밀번호로 잠근 파일 (AES-GCM)
+   기록 폴더/백업/똑똑일지_YYYY-MM-DD.knock  ← 날짜별 백업 (최근 60개)
+   ===================================================================== */
+const DATA_FILE = '똑똑일지.knock', BK_DIR = '백업', BK_KEEP = 60;
+let DIR = null, FKEY = null, FMETA = null, PW = '';
+let fileTimer = null, fileBusy = false, fileAgain = false, dirtyN = 0, savedN = 0, LAST_SAVE = 0, BK_DAY = '', errToast = false;
+let FSTAT = 'ok', FBST = 'none';
+const FILE_TEXT = { ok: '💾 기록 폴더에 저장됨', up: '💾 저장하는 중…', err: '⚠ 기록 폴더에 저장하지 못했어요' };
+const FB_TEXT = { ok: '태블릿 연결됨', off: '⚠ 태블릿 연결 끊김', skip: '태블릿 연결 건너뜀', wait: '태블릿 연결 중…', none: '' };
+
+async function startPC() {
+  if (!window.showDirectoryPicker || !window.isSecureContext) {
+    gate(`<h2 style="font-size:20px;margin:0">이 브라우저에서는 1인 배치를 쓸 수 없어요</h2>
+      <p class="muted small" style="margin:0;line-height:1.7">1인 배치(PC 저장)는 보건실 PC의 <b>크롬</b>이나 <b>엣지</b>에서 열어 주세요. 태블릿·휴대폰이나 사파리·파이어폭스에서는 기록 폴더를 쓸 수 없어요.</p>
+      <button class="link small" id="mAgain" style="align-self:flex-start;color:var(--muted)">저장 방식 다시 고르기</button>`);
+    document.getElementById('mAgain').onclick = () => { lsSet('knock.mode', 'choose'); location.reload(); };
+    return;
+  }
+  if (navigator.locks) { // 한 PC에서 두 창이 같은 파일을 고치면 기록이 엉켜요
+    const got = await new Promise((res) => navigator.locks.request('knock-pc-teacher', { ifAvailable: true }, (lock) => { res(!!lock); return lock ? new Promise(() => {}) : undefined; }));
+    if (!got) { gate('<p style="margin:0;line-height:1.7">이 PC의 다른 창(탭)에서 똑똑일지가 이미 열려 있어요. 기록이 엉키지 않도록 한 창에서만 써 주세요.</p><button class="btn big" id="cgRe">다시 확인</button>'); document.getElementById('cgRe').onclick = () => location.reload(); return; }
+  }
+  DIR = await idbGet('pc-dir');
+  if (!DIR) { showPCSetup(); return; }
+  try { // 이미 허락받았고 비밀번호를 기억하면 바로 열어요
+    if ((await DIR.queryPermission({ mode: 'readwrite' })) === 'granted') {
+      const rk = await idbGet('pc-key'); const meta = rk ? await readData() : null;
+      if (meta && rk.salt === meta.salt && await keyOk(rk.key, meta)) { await openWith(rk.key, meta, ''); return; }
+    }
+  } catch (e) {}
+  showPCOpen();
+}
+
+function showPCSetup(err) {
+  gate(`<h2 style="font-size:20px;margin:0">1인 배치 · 기록 폴더 정하기</h2>
+    <ol class="small" style="margin:0;padding-left:20px;line-height:1.9">
+      <li>아래 단추를 누르고, 열린 창에서 <b>D드라이브</b>로 가요.</li>
+      <li><b>새 폴더</b>를 만들어 이름을 <b>똑똑일지</b>로 바꾼 뒤, 그 폴더를 골라 <b>폴더 선택</b>을 눌러요.</li>
+      <li>브라우저가 '파일 수정 허용'을 물으면 <b>허용</b>을 눌러요. 그다음 보건실 비밀번호를 만들어요.</li></ol>
+    ${errBox(err)}
+    <button class="btn big" id="pcPick">기록 폴더 고르기</button>
+    <div class="note g small" style="line-height:1.7">기록은 <b>이 PC의 기록 폴더에만</b> 암호화해서 저장해요. C드라이브(바탕화면·문서)보다 D드라이브를 권해요. 윈도우를 다시 깔아도 남아요. 다른 PC에서 쓰던 똑똑일지 폴더를 옮겨 왔다면 그 폴더를 고르면 돼요.</div>
+    <button class="link small" id="mAgain" style="align-self:flex-start;color:var(--muted)">저장 방식 다시 고르기</button>`, true);
+  document.getElementById('pcPick').onclick = pickFolder;
+  document.getElementById('mAgain').onclick = () => { lsSet('knock.mode', 'choose'); location.reload(); };
+}
+async function pickFolder() {
+  let h;
+  try { h = await window.showDirectoryPicker({ id: 'ttokttok', mode: 'readwrite' }); }
+  catch (e) { if (e.name !== 'AbortError') (DIR ? showPCOpen : showPCSetup)('그 폴더는 쓸 수 없어요. 바탕화면이나 C드라이브 시스템 폴더 말고 D드라이브의 폴더를 골라 주세요.'); return; }
+  DIR = h; await idbPut('pc-dir', h); await idbDel('pc-key');
+  let meta = null;
+  try { meta = await readData(); } catch (e) { showPCSetup('그 폴더의 기록 파일을 읽지 못했어요 (' + e.message + ')'); return; }
+  if (meta) showPCOpen(); else showPCCreate();
+}
+async function readData() {
+  try {
+    const fh = await DIR.getFileHandle(DATA_FILE);
+    const o = JSON.parse(await (await fh.getFile()).text());
+    if (!o || o.app !== 'ttokttok-log' || !o.salt || !o.check) throw new Error('똑똑일지 기록 파일이 아니에요');
+    return o;
+  } catch (e) { if (e.name === 'NotFoundError') return null; throw e; }
+}
+
+async function showPCOpen(err) {
+  const rk = await idbGet('pc-key');
+  gate(`<h2 style="font-size:20px;margin:0">보건일지 열기</h2>
+    <div class="small">기록 폴더: <b>${esc(DIR.name)}</b></div>
+    ${rk ? '' : `<input id="pcPw" type="password" placeholder="보건실 비밀번호" autocomplete="current-password">
+    <label class="row small" style="gap:8px;cursor:pointer"><input id="pcRemember" type="checkbox" checked style="width:auto"> 이 PC에서 기억하기 (다음부터 묻지 않아요)</label>`}
+    ${errBox(err)}
+    <button class="btn big" id="pcOpen">열기</button>
+    <div class="xs muted" style="line-height:1.6">브라우저가 '파일 수정 허용'을 물으면 <b>허용</b>을 눌러요. '방문할 때마다 허용'을 고르면 다음부터 묻지 않아요.</div>
+    <div class="row"><button class="link small" id="pcOther" style="color:var(--muted)">다른 기록 폴더 고르기</button>${rk ? '<button class="link small" id="pcForgetPw" style="color:var(--muted)">비밀번호 다시 넣기</button>' : ''}</div>`);
+  const go = async () => {
+    const pwEl = document.getElementById('pcPw'); const pw = pwEl ? pwEl.value : '';
+    const remember = !!(document.getElementById('pcRemember') || {}).checked;
+    if (pwEl && !pw) { pwEl.focus(); return; }
+    let perm; try { perm = await DIR.requestPermission({ mode: 'readwrite' }); } catch (e) { perm = 'denied'; }
+    if (perm !== 'granted') { showPCOpen('기록 폴더를 쓸 수 있게 허용해 주세요. 폴더를 옮기거나 지웠다면 "다른 기록 폴더 고르기"를 눌러요.'); return; }
+    msg('기록을 여는 중…');
+    let meta; try { meta = await readData(); } catch (e) { showPCOpen('기록 파일을 읽지 못했어요 (' + e.message + ')'); return; }
+    if (!meta) { showPCCreate('이 폴더에 기록 파일(똑똑일지.knock)이 없어요. 처음 쓰는 폴더라면 비밀번호를 만들어 시작해요. 기록이 있던 폴더라면 "다른 기록 폴더 고르기"로 그 폴더를 골라 주세요.'); return; }
+    let key;
+    if (pwEl) {
+      key = await derive(pw, meta.salt, meta.iter);
+      if (!(await keyOk(key, meta))) { showPCOpen('비밀번호가 달라요'); return; }
+      if (remember) await idbPut('pc-key', { salt: meta.salt, key });
+    } else {
+      if (!rk || rk.salt !== meta.salt || !(await keyOk(rk.key, meta))) { await idbDel('pc-key'); showPCOpen('비밀번호를 다시 넣어 주세요'); return; }
+      key = rk.key;
+    }
+    await openWith(key, meta, pw);
+  };
+  document.getElementById('pcOpen').onclick = go;
+  const pe = document.getElementById('pcPw'); if (pe) { pe.onkeydown = (e) => { if (e.key === 'Enter') go(); }; setTimeout(() => pe.focus(), 30); }
+  document.getElementById('pcOther').onclick = pickFolder;
+  const fp = document.getElementById('pcForgetPw'); if (fp) fp.onclick = async () => { await idbDel('pc-key'); showPCOpen(); };
+}
+
+function showPCCreate(err) {
+  gate(`<h2 style="font-size:20px;margin:0">보건실 비밀번호 만들기</h2>
+    <div class="small">기록 폴더: <b>${esc(DIR.name)}</b></div>
+    <p class="muted small" style="margin:0;line-height:1.6">보건일지·명렬표·요보호·약품 기록을 이 비밀번호로 잠가서 기록 폴더에 저장해요. 학생 태블릿을 연결할 때도 같은 비밀번호를 써요.</p>
+    <input id="cgPw1" type="password" placeholder="비밀번호 (8자 이상)" autocomplete="new-password">
+    <input id="cgPw2" type="password" placeholder="한 번 더" autocomplete="new-password">
+    <label class="row small" style="gap:8px;cursor:pointer"><input id="pcRemember" type="checkbox" checked style="width:auto"> 이 PC에서 기억하기 (다음부터 묻지 않아요)</label>
+    <div class="note small" style="color:var(--or-d);line-height:1.6"><b>꼭 따로 적어 두세요.</b> 비밀번호를 잊으면 아무도(만든 사람도) 기록을 되살릴 수 없어요.</div>
+    ${errBox(err)}
+    <button class="btn big" id="cgMake">만들고 시작하기</button>
+    <button class="link small" id="pcOther" style="align-self:flex-start;color:var(--muted)">다른 기록 폴더 고르기</button>`);
+  const go = async () => {
+    const a = document.getElementById('cgPw1').value, b = document.getElementById('cgPw2').value, remember = document.getElementById('pcRemember').checked;
+    if (a.length < 8) { showPCCreate('8자 이상으로 만들어 주세요'); return; }
+    if (a !== b) { showPCCreate('두 비밀번호가 달라요'); return; }
+    msg('잠금 열쇠를 만드는 중…');
+    try {
+      if (await readData()) { showPCOpen('이 폴더에 이미 기록이 있어요. 그 비밀번호로 열어 주세요.'); return; }
+      const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
+      const key = await derive(a, salt, ITER);
+      FKEY = key; FMETA = { salt, iter: ITER, check: await encWith(key, 'knock-ok') }; PW = a;
+      KN.setS(KN.blankState()); dirtyN++;
+      await writeFile();
+      if (FSTAT === 'err') { FKEY = null; showPCCreate('기록 폴더에 저장하지 못했어요. 다른 폴더를 골라 주세요.'); return; }
+      if (remember) await idbPut('pc-key', { salt, key });
+      afterFileOpen();
+    } catch (e) { showPCCreate('만들지 못했어요 (' + e.message + ')'); }
+  };
+  document.getElementById('cgMake').onclick = go;
+  document.getElementById('cgPw2').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  document.getElementById('pcOther').onclick = pickFolder;
+}
+
+async function openWith(key, meta, pw) {
+  let json;
+  try { json = await decWith(key, meta.iv, meta.d); } catch (e) { await idbDel('pc-key'); showPCOpen('기록 파일을 풀지 못했어요. 비밀번호를 다시 넣어 주세요.'); return; }
+  FKEY = key; FMETA = { salt: meta.salt, iter: meta.iter, check: meta.check }; PW = pw || ''; LAST_SAVE = meta.savedAt || 0;
+  KN.setS(JSON.parse(json)); savedN = dirtyN; FSTAT = 'ok';
+  afterFileOpen();
+}
+function afterFileOpen() {
+  if (CFG) { FB_PHASE = true; FBST = 'wait'; fbStart(); } // 학생 태블릿 연결 확인
+  else { FBST = 'none'; bootPC(); }
+}
+function bootPC() { FB_PHASE = false; if (!KN.booted()) KN.boot(); else KN.refresh(); drawBadge(); }
+
+/* ---------- 파일에 쓰기 ---------- */
+async function writeText(dir, name, text) { const fh = await dir.getFileHandle(name, { create: true }); const w = await fh.createWritable(); await w.write(text); await w.close(); }
+async function backupFile(out, day) {
+  const bk = await DIR.getDirectoryHandle(BK_DIR, { create: true });
+  await writeText(bk, `똑똑일지_${day}.knock`, out);
+  const names = []; for await (const [name, h] of bk.entries()) if (h.kind === 'file' && /^똑똑일지_\d{4}-\d\d-\d\d\.knock$/.test(name)) names.push(name);
+  names.sort(); while (names.length > BK_KEEP) await bk.removeEntry(names.shift()).catch(() => {});
+}
+async function writeFile() {
+  fileTimer = null;
+  if (!FKEY || !DIR) return;
+  if (fileBusy) { fileAgain = true; return; }
+  fileBusy = true; const n = dirtyN;
+  try {
+    const e = await encWith(FKEY, JSON.stringify(KN.getS()));
+    const out = JSON.stringify({ app: 'ttokttok-log', v: 1, salt: FMETA.salt, iter: FMETA.iter, check: FMETA.check, iv: e.iv, d: e.d, savedAt: Date.now() });
+    const day = KN.ymd(Date.now());
+    if (BK_DAY !== day) { await backupFile(out, day); BK_DAY = day; }
+    await writeText(DIR, DATA_FILE, out);
+    savedN = n; LAST_SAVE = Date.now(); FSTAT = dirtyN === savedN ? 'ok' : 'up'; errToast = false;
+  } catch (er) {
+    console.error('[똑똑 기록 폴더]', er); FSTAT = 'err';
+    if (!errToast) { errToast = true; KN.toast('기록 폴더에 저장하지 못했어요 · 폴더를 옮기거나 지우지 않았는지 확인해 주세요'); }
+    setTimeout(() => { if (dirtyN !== savedN) writeFile(); }, 10000);
+  } finally {
+    fileBusy = false; drawBadge();
+    if (fileAgain) { fileAgain = false; writeFile(); }
+  }
+}
+async function flushFile(forceBackup) {
+  if (!PCT || !FKEY) return;
+  clearTimeout(fileTimer); fileTimer = null;
+  while (fileBusy) await new Promise((r) => setTimeout(r, 50));
+  if (forceBackup) { BK_DAY = ''; dirtyN++; }
+  if (dirtyN !== savedN) await writeFile();
+}
+function pcDirty() {
+  if (!FKEY) return;
+  dirtyN++; FSTAT = 'up';
+  clearTimeout(fileTimer); fileTimer = setTimeout(writeFile, 600);
+  drawBadge(); kioskDirty();
+}
+window.addEventListener('beforeunload', (e) => { if (PCT && FKEY && (dirtyN !== savedN || fileBusy)) { writeFile(); e.preventDefault(); e.returnValue = ''; } });
+document.addEventListener('visibilitychange', () => { if (PCT && document.visibilityState === 'hidden') flushFile(); });
+
+/* ---------- 설정 화면 칸 ---------- */
+function pcCardHtml() {
+  return `<section id="cloudCard" class="card stack"><h2 style="font-size:19px">저장 방식 · 1인 배치 (보건실 PC)</h2>
+    <div class="small" style="line-height:1.8">기록 폴더: <b>${esc(DIR ? DIR.name : '-')}</b> › <code>${DATA_FILE}</code> <span class="tag t">암호화</span><br>
+      마지막 저장: <span id="pcLast">${LAST_SAVE ? new Date(LAST_SAVE).toLocaleString('ko-KR') : '-'}</span><br>
+      날짜별 백업: 기록 폴더 안 <code>${BK_DIR}</code> 폴더 (최근 ${BK_KEEP}일치)</div>
+    <div class="row"><button class="btn ghost" data-cloud="pcBackupNow">지금 백업 저장</button></div>
+    <div class="note g small" style="line-height:1.7">기록은 이 PC에만 있어요. 고장에 대비해 기록 폴더를 가끔 <b>USB에 통째로 복사</b>해 두세요. PC를 바꿀 때는 기록 폴더를 새 PC로 옮긴 뒤, 새 PC에서 1인 배치 › <b>기록 폴더 고르기</b>로 그 폴더를 고르면 같은 비밀번호로 열려요.</div>
+    <div class="stack" style="gap:8px;border-top:1px solid var(--line);padding-top:12px"><h3 style="font-size:17px;margin:0">학생 태블릿 연결 <span class="muted small" style="font-weight:400">골라서 써요</span></h3>
+    ${CFG ? `<div class="small" style="line-height:1.8">연결된 파이어베이스: <b>${esc(CFG.projectId)}</b><br>로그인 계정: <b>${esc(USER ? USER.email : '-')}</b>${USER && isOwner() ? ' <span class="tag t">관리 계정</span>' : ''}<br>상태: <span id="pcFbSt">${FB_TEXT[FBST] || ''}</span></div>
+      <div class="xs muted" style="line-height:1.7">태블릿에서는 학년·반·번호와 아픈 곳만 암호화해서 보내고, 이 PC가 받는 즉시 파이어베이스에서 지워요. 이름과 보건 기록은 올라가지 않아요.</div>
+      ${USER && OWNER ? membersHtml() : ''}
+      <div class="row">${FBST === 'ok' ? '' : '<button class="btn line" data-cloud="pcFbRetry">다시 연결</button>'}<button class="link small" style="color:var(--or-d)" data-cloud="pcFbForget">태블릿 연결 끊기</button></div>`
+    : `<div class="small muted" style="line-height:1.7">학생이 태블릿에서 직접 접수하게 하려면 파이어베이스를 하나 만들어 연결해요 (<a href="guide.html#pc" target="_blank" rel="noopener" style="color:var(--teal);font-weight:700">설치 안내</a>). <b>이름과 보건 기록은 올라가지 않아요.</b> 학년·반·번호와 아픈 곳만 암호화되어 잠깐 거쳐 가고, 이 PC가 받으면 바로 지워져요. 태블릿 없이 쓸 때는 보건일지 표의 '+ 학생 추가'로 적어요.</div>
+      <textarea id="pcCfg" rows="6" placeholder="const firebaseConfig = { … };" style="font-family:monospace;font-size:13px"></textarea>
+      <div class="row"><button class="btn" data-cloud="pcFbConnect">태블릿 연결하기</button></div>`}
+    </div>
+    ${modeBtn('2인 배치 · 클라우드')}
+  </section>`;
+}
+
+/* ---------- 보건실 PC: 태블릿 접수 받기 ---------- */
+// visits 모음에서 q=1인 문서만 봐요 (2인 배치로 쓰던 기록 문서는 건드리지 않아요)
+function startPCQueue() {
+  FBST = 'ok';
+  onSnapshot(query(collection(db, 'visits'), where('q', '==', 1)), (snap) => {
+    if (!snap.metadata.fromCache) FBST = 'ok';
+    const docs = snap.docChanges().filter((c) => c.type !== 'removed').map((c) => c.doc);
+    if (docs.length) queueWork(() => pickUp(docs));
+    drawBadge();
+  }, (e) => { console.error('[똑똑 태블릿 접수]', e); FBST = 'off'; drawBadge(); });
+  setInterval(kioskDirty, 60000); // 날짜가 바뀌면 태블릿 화면도 새로
+  bootPC();
+  kioskDirty();
+}
+async function pickUp(docs) {
+  const today = KN.ymd(Date.now()); const del = [];
+  for (const d of docs) {
+    const m = d.data();
+    if (!m || m.q !== 1) continue;
+    let e; try { e = JSON.parse(await decWith(KEYC, m.iv, m.d)); } catch (er) { continue; }
+    if (KN.ymd(e.at || 0) === today) KN.addQueued(e); // 지난날 남은 접수는 받지 않고 지워요
+    del.push(d.ref);
+  }
+  if (!del.length) return;
+  await flushFile(); // 기록 폴더에 먼저 저장한 뒤 지워요
+  if (FSTAT !== 'ok') return;
+  try { const b = writeBatch(db); del.forEach((r) => b.delete(r)); await b.commit(); } catch (er) { console.warn('[똑똑 태블릿 접수 지우기]', er.code || er); }
+}
+let kTimer = null, kLast = '';
+function kioskDirty() { if (!PCT || FBST !== 'ok' || !KEYC || !KN.booted()) return; clearTimeout(kTimer); kTimer = setTimeout(pubKiosk, 400); }
+async function pubKiosk() {
+  const json = JSON.stringify(KN.kioskInfo()); const h = hash(json);
+  if (h === kLast) return;
+  try { const e = await enc(json); await setDoc(doc(db, 'parts', 'zz-kiosk'), { kq: true, iv: e.iv, d: e.d, u: serverTimestamp() }); kLast = h; }
+  catch (er) { console.warn('[똑똑 태블릿 화면]', er.code || er); }
+}
+
+/* ---------- 학생 태블릿 (1인 배치) ---------- */
+function startQK() {
+  let got = false;
+  msg('보건실 PC와 연결하는 중…');
+  onSnapshot(doc(db, 'parts', 'zz-kiosk'), async (snap) => {
+    if (!snap.exists()) {
+      if (!got) gate('<h2 style="font-size:20px;margin:0">보건실 PC를 기다리는 중이에요</h2><p class="muted small" style="margin:0;line-height:1.7">보건실 PC에서 똑똑일지를 열고 태블릿 연결을 마치면 이 화면이 저절로 학생 화면으로 바뀌어요.</p>');
+      return;
+    }
+    const m = snap.data(); let info;
+    try { info = JSON.parse(await decWith(KEYC, m.iv, m.d)); } catch (e) { console.error('[똑똑] 학생 화면 정보를 풀지 못했어요'); return; }
+    got = true; KN.setKiosk(info);
+    if (!KN.booted()) KN.boot();
+  }, listenErr);
+}
+window.CLOUD.qAdd = async (e) => {
+  if (!KEYC || !db) throw new Error('연결 전');
+  const x = await enc(JSON.stringify(e));
+  await setDoc(doc(db, 'visits', e.id), { q: 1, iv: x.iv, d: x.d, u: serverTimestamp() });
+};
+const cloudDirty = window.CLOUD.dirty;
+window.CLOUD.dirty = () => { if (PCT) pcDirty(); else if (!PQK) cloudDirty(); };
+window.CLOUD.mode = () => (PCT || PQK ? 'pc' : MODE);
+
+/* =====================================================================
+   시작
+   ===================================================================== */
+if (DEMO) KN.boot();
+else if (!MODE) showChoose();
+else if (PCT) startPC();
+else if (!CFG) showConnect();
+else fbStart();
