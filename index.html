@@ -215,7 +215,7 @@ table.log .cell.vs{font-size:13px;color:var(--teal-d);font-weight:700}
 <div id="overlay"></div>
 <script>
 'use strict';
-const VERSION = '0.9.0';
+const VERSION = '0.10.0';
 // 만든 사람 (공동 작업) — 이어 만드는 선생님 이름을 이 목록에 더하면 첫 화면·설정 아래에 함께 보여요
 const CREDITS = ['음악적 체육인 & 똑똑보건T'];
 const creditText = () => '만든 사람 ' + CREDITS.join(' · ');
@@ -224,7 +224,12 @@ const creditText = () => '만든 사람 ' + CREDITS.join(' · ');
 const DEMO = (() => { try { return localStorage.getItem('knock.demo') === '1'; } catch (e) { return false; } })();
 const KEY = DEMO ? 'knock.demo.v1' : 'knock.v1';
 // 저장 방식: 'cloud' = 2인 배치(클라우드) · 'pc' = 1인 배치(보건실 PC 폴더)
-(() => { try { const q = new URLSearchParams(location.search); if (q.get('m') === 'pc') localStorage.setItem('knock.mode', 'pc'); else if (q.has('fb')) localStorage.setItem('knock.mode', 'cloud'); } catch (e) {} })();
+(() => { try {
+  const q = new URLSearchParams(location.search); if (q.get('m') === 'pc') localStorage.setItem('knock.mode', 'pc'); else if (q.has('fb')) localStorage.setItem('knock.mode', 'cloud');
+  // 1인 배치 태블릿 QR: #kiosk-학교코드@방번호.열쇠 → 이 태블릿에만 기억하고 주소에서는 지워요
+  const m = location.hash.match(/^#(kiosk-\w+)@([\w-]{20,})\.([\w-]{40,})$/);
+  if (m) { localStorage.setItem('knock.relay', JSON.stringify({ room: m[2], key: m[3] })); history.replaceState(null, '', location.pathname + location.search + '#' + m[1]); }
+} catch (e) {} })();
 const MODE = (() => { try { return localStorage.getItem('knock.mode') || (localStorage.getItem('knock.fb') ? 'cloud' : ''); } catch (e) { return ''; } })();
 const PCMODE = MODE === 'pc' && !DEMO;
 var QK = false; // 1인 배치의 학생 태블릿: 이름 없이 학년·반·번호만 받아요
@@ -485,7 +490,9 @@ const rawHash = () => location.hash.replace('#', '');
 const route = () => { const h = rawHash(); if (h === 'kiosk' || h.startsWith('kiosk-')) return 'kiosk'; return ROUTES.includes(h) ? h : 'start'; };
 const ss = { get: (k) => { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) {} }, del: (k) => { try { sessionStorage.removeItem(k); } catch (e) {} } };
 const ls = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} }, del: (k) => { try { localStorage.removeItem(k); } catch (e) {} } };
-const kioskUrl = () => location.origin + location.pathname + (window.CLOUD && window.CLOUD.link && window.CLOUD.link() ? '?fb=' + window.CLOUD.link() + (PCMODE ? '&m=pc' : '') : '') + '#kiosk-' + S.school.code;
+const relayFrag = () => (PCMODE && window.CLOUD && window.CLOUD.relayFrag ? window.CLOUD.relayFrag() : '');
+const kioskUrl = () => relayFrag() ? location.origin + location.pathname + '?m=pc#kiosk-' + S.school.code + relayFrag()
+  : location.origin + location.pathname + (window.CLOUD && window.CLOUD.link && window.CLOUD.link() ? '?fb=' + window.CLOUD.link() + (PCMODE ? '&m=pc' : '') : '') + '#kiosk-' + S.school.code;
 function setManifest(kiosk) {
   const mf = document.getElementById('mf'); const ati = document.getElementById('ati'); const amt = document.getElementById('amt');
   if (mf) mf.href = kiosk ? 'kiosk.webmanifest' : 'teacher.webmanifest';
@@ -1194,8 +1201,8 @@ function kioskCardHtml() {
       <div style="flex:0 0 auto;text-align:center" class="stack"><div id="qrBox" style="width:200px;height:200px;margin:0 auto">${qrSvg(kioskUrl())}</div><div class="xs muted">태블릿 카메라로 찍으면 학생 화면이 열려요</div></div>
       <div style="flex:1 1 320px;min-width:0" class="stack">
         <div><div class="small muted">학교 코드</div><div style="font-size:40px;font-weight:900;letter-spacing:6px">${esc(S.school.code)}</div></div>
-        <ol style="margin:0;padding-left:20px;line-height:1.8;font-size:15px"><li>태블릿으로 QR을 찍거나, 똑똑! 학생 화면에서 학교 코드 6자리를 눌러요.</li><li>열린 화면을 <b>홈 화면에 추가</b>하면 '똑똑! 학생' 아이콘이 생겨요. 다음부터는 아이콘만 누르면 이 학교 학생 화면이 열려요.</li><li>'전체 화면'을 누르고 보건실 앞에 세워 두세요.</li></ol>
-        ${PCMODE ? '<div class="note g small"><b>1인 배치</b> · 태블릿에는 이름이 없어요. 학생은 학년·반·번호와 아픈 곳만 누르고, 이름은 보건실 PC의 명렬표에서 찾아 붙여요. 보건실 PC에서 똑똑일지가 열려 있어야 접수가 들어와요.</div>' : ''}<div class="note small">태블릿에서 처음 열 때는 <b>구글 로그인과 보건실 비밀번호</b>를 한 번 넣어요. 태블릿 전용 구글 계정을 쓰려면 위 '함께 쓰는 계정'에 먼저 더해 두세요.</div>
+        <ol style="margin:0;padding-left:20px;line-height:1.8;font-size:15px"><li>${relayFrag() ? '태블릿 카메라로 QR을 찍어요.' : '태블릿으로 QR을 찍거나, 똑똑! 학생 화면에서 학교 코드 6자리를 눌러요.'}</li><li>열린 화면을 <b>홈 화면에 추가</b>하면 '똑똑! 학생' 아이콘이 생겨요. 다음부터는 아이콘만 누르면 이 학교 학생 화면이 열려요.</li><li>'전체 화면'을 누르고 보건실 앞에 세워 두세요.</li></ol>
+        ${PCMODE ? '<div class="note g small"><b>1인 배치</b> · 태블릿에는 이름이 없어요. 학생은 학년·반·번호와 아픈 곳만 누르고, 이름은 보건실 PC의 명렬표에서 찾아 붙여요. 보건실 PC에서 똑똑일지가 열려 있어야 접수가 들어와요.</div>' : ''}${relayFrag() ? '<div class="note small"><b>태블릿 카메라로 QR만 찍으면 끝이에요.</b> 로그인도 비밀번호도 필요 없어요. 이 QR에는 우리 학교만의 연결 열쇠가 들어 있으니 학생들이 찍지 않게 해 주세요.</div>' : `<div class="note small">태블릿에서 처음 열 때는 <b>구글 로그인과 보건실 비밀번호</b>를 한 번 넣어요. 태블릿 전용 구글 계정을 쓰려면 위 '함께 쓰는 계정'에 먼저 더해 두세요.</div>`}
         <div class="note g small">학생 화면에는 선생님 화면으로 가는 단추가 없어요. 끝낼 때는 화면 왼쪽 위 로고를 3초 동안 누른 뒤 ${S.settings.pin ? '잠금 번호' : '학교 코드'}를 넣어요.</div>
         <div class="row"><input type="text" readonly value="${esc(kioskUrl())}" aria-label="학생 화면 주소" style="flex:1 1 260px" onfocus="this.select()"><button class="btn ghost" data-act="copyKiosk">주소 복사</button><a class="btn ghost" href="#kiosk-${S.school.code}" target="_blank" rel="noopener">새 창으로 열기 (시험)</a><button class="link" style="color:var(--or-d)" data-act="newKioskCode">학교 코드 바꾸기</button></div>
       </div></div>
@@ -1217,7 +1224,7 @@ function vConfig() {
   </section></div>
 
   ${window.CLOUD && window.CLOUD.cardHtml ? window.CLOUD.cardHtml() : ''}
-${PCMODE && !(window.CLOUD && window.CLOUD.link && window.CLOUD.link()) ? '' : kioskCardHtml()}
+${PCMODE && !relayFrag() && !(window.CLOUD && window.CLOUD.link && window.CLOUD.link()) ? '' : kioskCardHtml()}
 
   <section class="card stack"><div class="between"><h2 style="font-size:19px">명렬표 <span class="small muted" style="font-weight:400">${S.roster.length}명</span></h2>
     <div class="row"><button class="btn ghost" data-act="rosterTemplate">양식 내려받기</button><label class="btn" style="cursor:pointer">엑셀·CSV 올리기<input type="file" accept=".xlsx,.xls,.csv" data-act-change="rosterFile" style="display:none"></label></div></div>

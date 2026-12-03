@@ -1,0 +1,50 @@
+rules_version = '2';
+// 똑똑! — 운영자(ttokttok-log 프로젝트)용 보안 규칙
+// 학교용 규칙(firestore.rules)에 '1인 배치 태블릿 중계' 부분을 더한 거예요.
+// 다른 학교는 이 파일이 아니라 firestore.rules를 써요.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function ownerPath() { return /databases/$(database)/documents/meta/owner; }
+    function signedIn() { return request.auth != null; }
+    function isMember() {
+      return signedIn() && exists(ownerPath()) && (
+        request.auth.uid == get(ownerPath()).data.uid ||
+        (request.auth.token.email_verified == true &&
+         request.auth.token.email.lower() in get(ownerPath()).data.emails)
+      );
+    }
+
+    match /meta/owner {
+      allow read: if signedIn() && (!exists(ownerPath()) || isMember());
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.emails is list;
+      allow update: if signedIn()
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.emails is list;
+    }
+    match /meta/crypto {
+      allow read, create: if isMember();
+    }
+    match /parts/{id} {
+      allow read, write: if isMember();
+    }
+    match /visits/{id} {
+      allow read, write: if isMember();
+    }
+
+    // 1인 배치 태블릿 중계 — 학교 PC가 만든 긴 무작위 방 번호를 아는 기기만 쓸 수 있어요.
+    // 내용은 학교 PC와 태블릿만 가진 열쇠로 잠긴 암호문이라 운영자도 볼 수 없어요.
+    // q = 태블릿 접수 (PC가 받으면 바로 지워요), k = 태블릿 화면 정보 (이름 없음)
+    match /relay/{room}/{kind}/{id} {
+      function okRoom() { return room.size() >= 20 && room.size() <= 64 && (kind == 'q' || kind == 'k'); }
+      allow get, list: if okRoom();
+      allow create, update: if okRoom()
+        && request.resource.data.keys().hasOnly(['q', 'kq', 'iv', 'd', 'u'])
+        && request.resource.data.iv is string && request.resource.data.iv.size() < 40
+        && request.resource.data.d is string && request.resource.data.d.size() < 300000;
+      allow delete: if okRoom();
+    }
+  }
+}

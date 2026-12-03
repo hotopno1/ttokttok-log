@@ -1,4 +1,4 @@
-// 똑똑! 저장 연결 — 0.9.0
+// 똑똑! 저장 연결 — 0.10.0
 // 2인 배치(cloud): 학교마다 자기 파이어베이스 프로젝트에 모든 기록을 암호화해서 저장해요.
 // 1인 배치(pc): 기록은 보건실 PC의 기록 폴더(예: D:\똑똑일지)에 암호 파일로만 저장해요.
 //   학생 태블릿을 쓰면 학년·반·번호·아픈 곳만 암호화해서 파이어베이스를 잠깐 거쳐 가고, PC가 받으면 바로 지워요.
@@ -60,6 +60,10 @@ function useConfig(c) {
   history.replaceState(null, '', location.pathname + location.hash);
 })();
 const CFG = readConfig();
+// 1인 배치 태블릿 중계: 모든 학교가 함께 쓰는 파이어베이스 (학교는 만들 필요 없어요)
+// 방 번호와 열쇠는 학교 PC에서 만들어 QR로만 태블릿에 건네요. 중계에는 열쇠가 가지 않아서 운영자도 내용을 볼 수 없어요.
+const RELAY_CFG = { apiKey: 'AIzaSyBAIL7Cez34XrbVro8_ssDseS6rSxYJTH4', authDomain: 'ttokttok-log.firebaseapp.com', projectId: 'ttokttok-log', appId: '1:585681754255:web:a5adcf7da691b79b53f8fa' };
+let RELAY = null; // { room, key } — 중계로 연결할 때
 let MODE = lsGet('knock.mode'); if (MODE === null) MODE = CFG ? 'cloud' : ''; if (MODE === 'choose') MODE = '';
 const ISK = KN.route() === 'kiosk';
 const PCT = MODE === 'pc' && !DEMO && !ISK;  // 1인 배치 · 보건실 PC
@@ -79,25 +83,100 @@ function gate(inner, wide) {
 const msg = (t) => gate(`<p class="muted" style="margin:0">${t}</p>`);
 const errBox = (t) => t ? `<div class="note small" style="color:var(--or-d)">${esc(t)}</div>` : '';
 
+/* ---------------- 2인 배치 설치 도우미 ---------------- */
+// 단계마다 파이어베이스 화면을 새 창으로 열어 주고, 거기서 할 일만 짧게 알려 줘요.
+const WIZ_KEY = 'knock.wiz';
+const fbc = (pid, path) => `https://console.firebase.google.com/project/${encodeURIComponent(pid || '_')}/${path}`;
+const DOMAIN = location.hostname;
+async function copyText(t, btn, done) {
+  try { await navigator.clipboard.writeText(t); if (btn) { const o = btn.textContent; btn.textContent = done || '복사했어요 ✓'; setTimeout(() => { btn.textContent = o; }, 2500); } }
+  catch (e) { KN.toast('복사하지 못했어요 · 글을 직접 골라 복사해 주세요'); }
+}
+async function rulesText() { const r = await fetch('firestore.rules', { cache: 'no-cache' }); return r.text(); }
+const wzOpen = (url, label) => `<a class="btn" href="${url}" target="_blank" rel="noopener" style="align-self:flex-start">${label} <span aria-hidden="true">↗</span></a>`;
+const wzStyle = `<style>
+  .wz{border:1px solid var(--line);border-radius:14px;background:#fff}
+  .wz.on{border:2px solid var(--teal)}
+  .wz-h{display:flex;align-items:center;gap:10px;width:100%;background:none;border:none;padding:12px 14px;font:inherit;font-weight:700;color:inherit;text-align:left;cursor:pointer}
+  .wz-n{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--line);font-size:14px}
+  .wz.on .wz-n{background:var(--teal);color:#fff}.wz.done .wz-n{background:var(--teal-s,#E6F2F0);color:var(--teal)}
+  .wz.done .wz-h{color:var(--muted)}
+  .wz-b{padding:0 16px 16px 52px;display:flex;flex-direction:column;gap:10px}
+  .wz-b ol{margin:0;padding-left:20px;line-height:1.9}
+  .wz-b .say{background:#F5F7F6;border-radius:6px;padding:1px 6px;font-weight:700}
+</style>`;
+
 function showConnect(err) {
-  if (PQK) { gate(`<h2 style="font-size:20px;margin:0">아직 보건실 PC와 연결되지 않았어요</h2><p class="muted small" style="margin:0;line-height:1.7">보건실 PC의 똑똑일지 <b>설정 › 학생 화면(태블릿) 연결</b>에 있는 QR을 이 태블릿으로 찍어 주세요.</p>`); return; }
-  gate(`<h2 style="font-size:20px;margin:0">우리 학교 연결하기</h2>
-    <p class="muted small" style="margin:0;line-height:1.7">똑똑!은 학교마다 <b>자기 파이어베이스</b>에 기록을 저장해요. 처음 설치하는 학교는 <a href="guide.html" target="_blank" rel="noopener" style="color:var(--teal);font-weight:700">설치 안내</a>를 따라 파이어베이스를 만든 뒤, 받은 <code>firebaseConfig</code>를 아래에 통째로 붙여 넣어요.</p>
-    <textarea id="cgCfg" rows="8" placeholder="const firebaseConfig = {&#10;  apiKey: &quot;…&quot;,&#10;  authDomain: &quot;…&quot;,&#10;  projectId: &quot;…&quot;,&#10;  …&#10;};" style="font-family:monospace;font-size:13px"></textarea>
-    ${errBox(err)}
-    <button class="btn big" id="cgConnect">연결하기</button>${demoBtn}
-    <div class="note g small" style="line-height:1.7"><b>우리 학교가 이미 쓰고 있다면</b> 붙여 넣지 않아도 돼요. 선생님 화면 → 설정의 <b>QR</b>을 찍거나 <b>'다른 기기 연결 주소'</b>로 열면 바로 연결돼요.</div>`, true);
-  document.getElementById('cgConnect').onclick = () => {
-    const c = parseConfig(document.getElementById('cgCfg').value);
-    if (!c) { showConnect('설정값을 읽지 못했어요. apiKey, projectId, appId가 들어 있는지 확인해 주세요.'); return; }
-    useConfig(c); location.reload();
-  };
+  if (PQK) { gate(`<h2 style="font-size:20px;margin:0">아직 보건실 PC와 연결되지 않았어요</h2><p class="muted small" style="margin:0;line-height:1.7">보건실 PC의 똑똑일지 <b>설정 › 학생 화면(태블릿) 연결</b>에 있는 QR을 이 태블릿 카메라로 찍어 주세요.</p>`); return; }
+  let w = {}; try { w = JSON.parse(lsGet(WIZ_KEY) || '{}') || {}; } catch (e) { w = {}; }
+  const step = Math.min(6, Math.max(1, w.step || 1));
+  const pid = w.cfg ? w.cfg.projectId : '';
+  const go = (n, extra) => { lsSet(WIZ_KEY, JSON.stringify(Object.assign(w, extra || {}, { step: n }))); showConnect(); window.scrollTo(0, 0); };
+  const S1 = `<p class="small muted" style="margin:0;line-height:1.7">파이어베이스는 구글이 무료로 주는 <b>온라인 저장 공간</b>이에요. 우리 학교 구글 계정 안에 똑똑일지 기록을 넣어 둘 칸을 만드는 거예요.</p>
+    ${wzOpen('https://console.firebase.google.com/', '파이어베이스 열기')}
+    <ol class="small"><li><b>학교 업무용 구글 계정</b>으로 로그인해요. (계속 쓸 계정이에요)</li>
+      <li><span class="say">프로젝트 만들기</span> (또는 <span class="say">시작하기</span>)를 눌러요.</li>
+      <li>이름은 <span class="say">똑똑일지</span>처럼 아무거나 쓰고, 약관에 체크한 뒤 <span class="say">계속</span>을 눌러요.</li>
+      <li>Gemini, Google 애널리틱스는 <b>꺼도 돼요</b>. <span class="say">프로젝트 만들기</span> → 다 되면 <span class="say">계속</span>.</li></ol>`;
+  const S2 = `${wzOpen(fbc('', 'settings/general'), '웹앱 등록 화면 열기')}
+    <ol class="small"><li>프로젝트를 고르라고 하면 <b>방금 만든 프로젝트</b>를 눌러요.</li>
+      <li>아래쪽 <b>내 앱</b>에서 <span class="say">&lt;/&gt;</span> 모양(웹) 단추를 눌러요.</li>
+      <li>앱 닉네임에 <span class="say">똑똑</span>을 쓰고 <span class="say">앱 등록</span>을 눌러요. (호스팅 체크는 하지 않아요)</li>
+      <li><code>const firebaseConfig = {</code> 로 시작하는 회색 상자를 <b>통째로 복사</b>해서 아래 칸에 붙여 넣어요.</li></ol>
+    <textarea id="wzCfg" rows="7" placeholder="여기에 붙여 넣어요 (Ctrl+V)" style="font-family:monospace;font-size:13px">${w.cfg ? esc('const firebaseConfig = ' + JSON.stringify(w.cfg, null, 2) + ';') : ''}</textarea>
+    <div id="wzCfgMsg" class="small">${pid ? `<span style="color:var(--teal);font-weight:700">✓ 프로젝트 '${esc(pid)}'를 찾았어요</span>` : ''}</div>`;
+  const S3 = `${wzOpen(fbc(pid, 'authentication/providers'), '로그인 설정 열기')}
+    <ol class="small"><li><span class="say">시작하기</span>가 보이면 눌러요.</li>
+      <li>로그인 방법 목록에서 <span class="say">Google</span>을 눌러요.</li>
+      <li><span class="say">사용 설정</span>을 켜고, <b>프로젝트 지원 이메일</b>에서 내 계정을 고른 뒤 <span class="say">저장</span>을 눌러요.</li></ol>
+    ${wzOpen(fbc(pid, 'authentication/settings'), '승인된 도메인 열기')}
+    <ol class="small"><li>왼쪽 목록에서 <span class="say">승인된 도메인</span>을 눌러요.</li>
+      <li><span class="say">도메인 추가</span>를 누르고 아래 주소를 붙여 넣은 뒤 <span class="say">추가</span>를 눌러요.</li></ol>
+    <div class="row"><code style="font-size:15px;background:#F5F7F6;padding:6px 10px;border-radius:8px">${esc(DOMAIN)}</code><button class="btn line" id="wzDomain">주소 복사</button></div>`;
+  const S4 = `${wzOpen(fbc(pid, 'firestore'), '데이터베이스 화면 열기')}
+    <ol class="small"><li><span class="say">데이터베이스 만들기</span>를 눌러요. (버전을 고르라고 하면 <b>Standard</b>)</li>
+      <li>위치는 <span class="say">asia-northeast3 (Seoul)</span>을 골라요. <b>나중에 바꿀 수 없어요.</b></li>
+      <li><span class="say">프로덕션 모드에서 시작</span>을 고르고 <span class="say">만들기</span>를 눌러요.</li></ol>`;
+  const S5 = `<p class="small muted" style="margin:0;line-height:1.7">우리 학교 계정만 기록을 열 수 있게 잠그는 단계예요.</p>
+    <button class="btn line" id="wzRules" style="align-self:flex-start">① 보안 규칙 복사하기</button>
+    ${wzOpen(fbc(pid, 'firestore/databases/-default-/rules'), '② 규칙 화면 열기')}
+    <ol class="small"><li>열린 화면의 글상자를 눌러 <b>전부 지우고</b> (Ctrl+A → Delete)</li>
+      <li>복사한 규칙을 붙여 넣은 뒤 (Ctrl+V) <span class="say">게시</span>를 눌러요.</li>
+      <li>규칙 화면이 바로 안 열리면 데이터베이스 화면 위쪽의 <span class="say">규칙</span> 탭을 눌러요.</li></ol>`;
+  const S6 = `<p class="small" style="margin:0;line-height:1.7">다 됐어요! <b>연결하기</b>를 누르면 구글 로그인 → 관리 계정 정하기 → 보건실 비밀번호 만들기 순서로 이어져요.</p>
+    <button class="btn big" id="wzConnect" style="align-self:flex-start">연결하기</button>`;
+  const steps = [['파이어베이스 프로젝트 만들기', S1, '3분'], ['웹앱 등록하고 설정값 붙여 넣기', S2, '3분'], ['구글 로그인 켜기', S3, '3분'], ['데이터베이스 만들기 (서울)', S4, '2분'], ['보안 규칙 붙여 넣기', S5, '2분'], ['똑똑일지와 연결하기', S6, '2분']];
+  gate(`${wzStyle}<h2 style="font-size:21px;margin:0">우리 학교 저장소 만들기</h2>
+    <p class="muted small" style="margin:0;line-height:1.7">차례대로 따라 하면 15분쯤 걸려요. 초록 단추를 누르면 <b>새 창</b>으로 파이어베이스 화면이 열려요. 거기서 할 일을 마치고 이 창으로 돌아와 <b>했어요</b>를 눌러요. 이 창은 닫지 마세요.</p>
+    ${steps.map(([t, body, min], i) => { const n = i + 1; const cls = n === step ? 'on' : n < step ? 'done' : '';
+      return `<div class="wz ${cls}"><button class="wz-h" data-wz="${n}"><span class="wz-n">${n < step ? '✓' : n}</span><span style="flex:1">${t}</span><span class="xs muted" style="font-weight:400">${min}</span></button>
+        ${n === step ? `<div class="wz-b">${body}${errBox(err)}<div class="row">${n > 1 ? '<button class="btn ghost" id="wzPrev">이전</button>' : ''}${n < 6 ? `<button class="btn" id="wzNext">${n === 2 ? '다음' : '했어요, 다음'}</button>` : ''}</div></div>` : ''}</div>`; }).join('')}
+    <div class="note g small" style="line-height:1.7"><b>우리 학교가 이미 쓰고 있다면</b> 만들지 않아도 돼요. 쓰고 있는 PC의 <b>설정</b>에 있는 QR을 찍거나 '다른 기기 연결 주소'로 열면 바로 연결돼요.</div>
+    ${demoBtn}<button class="link small" id="mAgain" style="align-self:flex-start;color:var(--muted)">저장 방식 다시 고르기</button>`, true);
   bindDemo();
+  document.getElementById('mAgain').onclick = () => { lsSet('knock.mode', 'choose'); location.reload(); };
+  document.querySelectorAll('[data-wz]').forEach((b) => { b.onclick = () => go(+b.dataset.wz); });
+  const prev = document.getElementById('wzPrev'); if (prev) prev.onclick = () => go(step - 1);
+  const next = document.getElementById('wzNext');
+  if (next) next.onclick = () => {
+    if (step === 2) {
+      const c = parseConfig(document.getElementById('wzCfg').value);
+      if (!c) { showConnect('설정값을 읽지 못했어요. 회색 상자 안의 글을 통째로 복사해서 붙여 넣어 주세요.'); return; }
+      go(3, { cfg: c }); return;
+    }
+    go(step + 1);
+  };
+  const ta = document.getElementById('wzCfg');
+  if (ta) ta.oninput = () => { const c = parseConfig(ta.value); document.getElementById('wzCfgMsg').innerHTML = c ? `<span style="color:var(--teal);font-weight:700">✓ 프로젝트 '${esc(c.projectId)}'를 찾았어요</span>` : (ta.value.trim() ? '<span style="color:var(--or-d)">아직 다 붙여 넣지 않은 것 같아요</span>' : ''); };
+  const dm = document.getElementById('wzDomain'); if (dm) dm.onclick = () => copyText(DOMAIN, dm);
+  const rl = document.getElementById('wzRules'); if (rl) rl.onclick = async () => { try { await copyText(await rulesText(), rl, '① 복사했어요 ✓'); } catch (e) { KN.toast('규칙을 불러오지 못했어요'); } };
+  const cn = document.getElementById('wzConnect');
+  if (cn) cn.onclick = () => { if (!w.cfg) { go(2); return; } useConfig(w.cfg); location.reload(); };
 }
 
 /* ---------------- 파이어베이스 불러오기 ---------------- */
 let fbApp = null, fbAuth = null, fbFs = null;
-if (CFG && !DEMO) {
+if ((CFG || MODE === 'pc') && !DEMO) {
   try {
     [fbApp, fbAuth, fbFs] = await Promise.all([
       import(`https://www.gstatic.com/firebasejs/${FB}/firebase-app.js`),
@@ -108,7 +187,7 @@ if (CFG && !DEMO) {
 }
 const { initializeApp } = fbApp || {};
 const { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut } = fbAuth || {};
-const { getFirestore, doc, getDoc, setDoc, updateDoc, arrayUnion, arrayRemove, collection, query, where, onSnapshot, writeBatch, serverTimestamp, Timestamp } = fbFs || {};
+const { getFirestore, doc, getDoc, setDoc, deleteDoc, updateDoc, arrayUnion, arrayRemove, collection, query, where, onSnapshot, writeBatch, serverTimestamp, Timestamp } = fbFs || {};
 
 function offlineGate(text) {
   if (PCT) { FBST = 'off'; bootPC(); return; } // 기록은 PC에 있으니 그대로 열어요
@@ -180,7 +259,7 @@ function drawBadge() {
   badge.style.display = KN.booted() && !kiosk && !DEMO ? 'block' : 'none';
   if (!KN.booted()) return;
   if (PCT) {
-    badge.textContent = (FILE_TEXT[FSTAT] || '') + (CFG ? ' · ' + (FB_TEXT[FBST] || '') : '');
+    badge.textContent = (FILE_TEXT[FSTAT] || '') + (FBST !== 'none' ? ' · ' + (FB_TEXT[FBST] || '') : '');
     badge.style.color = FSTAT === 'err' || FBST === 'off' ? 'var(--or-d)' : 'var(--teal-d)';
     const el = document.getElementById('pcLast'); if (el) el.textContent = LAST_SAVE ? new Date(LAST_SAVE).toLocaleString('ko-KR') : '-';
     const f = document.getElementById('pcFbSt'); if (f) f.textContent = FB_TEXT[FBST] || '';
@@ -252,6 +331,7 @@ document.addEventListener('click', async (e) => {
     if (auth) await signOut(auth).catch(() => {});
     lsDel(CFG_KEY); await flushFile(); location.reload(); return;
   }
+  if (act === 'relayNew') { newRelay(); return; }
   if (act === 'pcBackupNow') { await flushFile(true); KN.toast(FSTAT === 'ok' ? '오늘 날짜 백업을 기록 폴더에 저장했어요' : '저장하지 못했어요'); return; }
   if (act === 'memberAdd') {
     const inp = document.getElementById('cgMemberIn'); const em = (inp.value || '').trim().toLowerCase();
@@ -324,23 +404,24 @@ function fbStart() {
 }
 
 /* ---------------- 로그인 ---------------- */
-function showLogin(err) {
+function showLogin(err, fixUrl) {
   gate(`<p class="muted" style="margin:0;line-height:1.6">${PQK ? '학생 태블릿을 연결해요. 보건실에서 더해 둔 구글 계정으로 로그인해 주세요.' : PCT ? '학생 태블릿에서 들어온 접수를 받으려면 보건실 구글 계정으로 로그인해 주세요.' : '보건실 구글 계정으로 로그인해 주세요.'}<br><span class="xs">연결된 학교 클라우드: ${esc(CFG.projectId)}</span></p>
-    <button class="btn big" id="cgLogin">Google 계정으로 로그인</button>${errBox(err)}
+    <button class="btn big" id="cgLogin">Google 계정으로 로그인</button>${errBox(err)}${fixUrl ? `<a class="btn line" href="${fixUrl}" target="_blank" rel="noopener" style="align-self:flex-start">고칠 화면 열기 ↗</a>` : ''}
     ${PCT || PQK ? '' : demoBtn}${PCT ? '' : '<button class="link small" id="cgChange" style="align-self:flex-start;color:var(--muted)">다른 학교로 연결 바꾸기</button>'}`);
   bindDemo();
   document.getElementById('cgLogin').onclick = async () => {
     try { await signInWithPopup(auth, new GoogleAuthProvider()); }
     catch (e) {
       if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'].includes(e.code)) { signInWithRedirect(auth, new GoogleAuthProvider()); return; }
-      if (e.code === 'auth/unauthorized-domain') { showLogin(`파이어베이스에서 이 주소를 허락하지 않았어요. Authentication → 설정 → 승인된 도메인에 ${location.hostname}을 더해 주세요.`); return; }
-      if (e.code === 'auth/operation-not-allowed' || e.code === 'auth/configuration-not-found') { showLogin('파이어베이스 Authentication에서 Google 로그인을 아직 켜지 않았어요.'); return; }
+      if (e.code === 'auth/unauthorized-domain') { showLogin(`설치 도우미 3단계를 확인해 주세요. 파이어베이스 '승인된 도메인'에 ${location.hostname}을 더해야 해요.`, fbc(CFG.projectId, 'authentication/settings')); return; }
+      if (e.code === 'auth/operation-not-allowed' || e.code === 'auth/configuration-not-found') { showLogin('설치 도우미 3단계를 확인해 주세요. 파이어베이스에서 Google 로그인을 아직 켜지 않았어요.', fbc(CFG.projectId, 'authentication/providers')); return; }
       if (e.code !== 'auth/popup-closed-by-user') showLogin('로그인하지 못했어요 (' + e.code + ')');
     }
   };
   const ch = document.getElementById('cgChange'); if (ch) ch.onclick = () => leave(true);
 }
-const rulesHelp = '<div class="note small" style="line-height:1.7">처음 설치 중이라면 파이어베이스 <b>Firestore → 규칙</b>에 <a href="guide.html#rules" target="_blank" rel="noopener" style="color:var(--teal);font-weight:700">설치 안내의 보안 규칙</a>을 붙여 넣고 <b>게시</b>했는지 확인해 주세요.</div>';
+const rulesHelp = `<div class="note small" style="line-height:1.7">처음 설치 중이라면 <b>설치 도우미 5단계(보안 규칙)</b>를 했는지 확인해 주세요. 규칙을 붙여 넣고 <b>게시</b>까지 눌러야 해요.<div class="row" style="margin-top:6px"><button class="btn line" id="cgRulesCopy">보안 규칙 복사</button><a class="btn line" href="${CFG ? fbc(CFG.projectId, 'firestore/databases/-default-/rules') : 'guide.html#rules'}" target="_blank" rel="noopener">규칙 화면 열기 ↗</a></div></div>`;
+document.addEventListener('click', async (e) => { const b = e.target.closest && e.target.closest('#cgRulesCopy'); if (b) { try { await copyText(await rulesText(), b); } catch (er) { KN.toast('규칙을 불러오지 못했어요'); } } });
 function showDenied() {
   gate(`<p style="margin:0;line-height:1.6"><b>${esc(USER.email)}</b> 계정으로는 이 학교 기록을 열 수 없어요.</p>
     <p class="muted small" style="margin:0;line-height:1.6">이 학교 관리 계정으로 로그인하거나, 관리 계정의 설정 화면에서 이 계정을 '함께 쓰는 계정'에 더해 달라고 부탁해 주세요.</p>
@@ -356,7 +437,8 @@ async function checkMember() {
   try { snap = await getDoc(doc(db, 'meta', 'owner')); }
   catch (e) {
     if (e.code === 'permission-denied') { showDenied(); return; }
-    offlineGate('클라우드에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.'); return;
+    if (e.code === 'not-found' || /does not exist|NOT_FOUND/i.test(e.message || '')) { gate(`<p style="margin:0;line-height:1.7">데이터베이스가 아직 없어요. <b>설치 도우미 4단계(데이터베이스 만들기)</b>를 해 주세요.</p><a class="btn line" href="${fbc(CFG.projectId, 'firestore')}" target="_blank" rel="noopener" style="align-self:flex-start">데이터베이스 화면 열기 ↗</a><button class="btn big" id="cgRe">다 했어요, 다시 확인</button>`); document.getElementById('cgRe').onclick = () => checkMember(); return; }
+    offlineGate('클라우드에 연결하지 못했어요. 인터넷 연결을 확인해 주세요. 처음 설치 중이라면 설치 도우미 4단계(데이터베이스 만들기)를 했는지도 확인해 주세요.'); return;
   }
   if (snap.exists()) { OWNER = snap.data(); unlock(); return; }
   gate(`<h2 style="font-size:20px;margin:0">관리 계정 정하기</h2>
@@ -384,7 +466,8 @@ async function unlock() {
   try { const s = await getDoc(doc(db, 'meta', 'crypto')); cfg = s.exists() ? s.data() : null; }
   catch (e) {
     if (e.code === 'permission-denied') { showDenied(); return; }
-    offlineGate('클라우드에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.'); return;
+    if (e.code === 'not-found' || /does not exist|NOT_FOUND/i.test(e.message || '')) { gate(`<p style="margin:0;line-height:1.7">데이터베이스가 아직 없어요. <b>설치 도우미 4단계(데이터베이스 만들기)</b>를 해 주세요.</p><a class="btn line" href="${fbc(CFG.projectId, 'firestore')}" target="_blank" rel="noopener" style="align-self:flex-start">데이터베이스 화면 열기 ↗</a><button class="btn big" id="cgRe">다 했어요, 다시 확인</button>`); document.getElementById('cgRe').onclick = () => checkMember(); return; }
+    offlineGate('클라우드에 연결하지 못했어요. 인터넷 연결을 확인해 주세요. 처음 설치 중이라면 설치 도우미 4단계(데이터베이스 만들기)를 했는지도 확인해 주세요.'); return;
   }
   if (!cfg && PCT && PW && isOwner()) { await makeCrypto(PW); return; } // 1인 배치: 기록 폴더 비밀번호를 그대로 써요
   if (!cfg) {
@@ -685,7 +768,7 @@ let DIR = null, FKEY = null, FMETA = null, PW = '';
 let fileTimer = null, fileBusy = false, fileAgain = false, dirtyN = 0, savedN = 0, LAST_SAVE = 0, BK_DAY = '', errToast = false;
 let FSTAT = 'ok', FBST = 'none';
 const FILE_TEXT = { ok: '💾 기록 폴더에 저장됨', up: '💾 저장하는 중…', err: '⚠ 기록 폴더에 저장하지 못했어요' };
-const FB_TEXT = { ok: '태블릿 연결됨', off: '⚠ 태블릿 연결 끊김', skip: '태블릿 연결 건너뜀', wait: '태블릿 연결 중…', none: '' };
+const FB_TEXT = { ok: '태블릿 연결 준비됨', off: '⚠ 인터넷이 끊겨 태블릿 접수를 못 받아요', skip: '태블릿 연결 건너뜀', wait: '태블릿 연결 중…', none: '' };
 
 async function startPC() {
   if (!window.showDirectoryPicker || !window.isSecureContext) {
@@ -818,8 +901,8 @@ async function openWith(key, meta, pw) {
   afterFileOpen();
 }
 function afterFileOpen() {
-  if (CFG) { FB_PHASE = true; FBST = 'wait'; fbStart(); } // 학생 태블릿 연결 확인
-  else { FBST = 'none'; bootPC(); }
+  if (CFG) { FB_PHASE = true; FBST = 'wait'; fbStart(); return; } // 학교 파이어베이스로 태블릿 연결 (고급)
+  startRelayPC();
 }
 function bootPC() { FB_PHASE = false; if (!KN.booted()) KN.boot(); else KN.refresh(); drawBadge(); }
 
@@ -876,14 +959,18 @@ function pcCardHtml() {
       날짜별 백업: 기록 폴더 안 <code>${BK_DIR}</code> 폴더 (최근 ${BK_KEEP}일치)</div>
     <div class="row"><button class="btn ghost" data-cloud="pcBackupNow">지금 백업 저장</button></div>
     <div class="note g small" style="line-height:1.7">기록은 이 PC에만 있어요. 고장에 대비해 기록 폴더를 가끔 <b>USB에 통째로 복사</b>해 두세요. PC를 바꿀 때는 기록 폴더를 새 PC로 옮긴 뒤, 새 PC에서 1인 배치 › <b>기록 폴더 고르기</b>로 그 폴더를 고르면 같은 비밀번호로 열려요.</div>
-    <div class="stack" style="gap:8px;border-top:1px solid var(--line);padding-top:12px"><h3 style="font-size:17px;margin:0">학생 태블릿 연결 <span class="muted small" style="font-weight:400">골라서 써요</span></h3>
+    <div class="stack" style="gap:8px;border-top:1px solid var(--line);padding-top:12px"><h3 style="font-size:17px;margin:0">학생 태블릿 연결</h3>
     ${CFG ? `<div class="small" style="line-height:1.8">연결된 파이어베이스: <b>${esc(CFG.projectId)}</b><br>로그인 계정: <b>${esc(USER ? USER.email : '-')}</b>${USER && isOwner() ? ' <span class="tag t">관리 계정</span>' : ''}<br>상태: <span id="pcFbSt">${FB_TEXT[FBST] || ''}</span></div>
       <div class="xs muted" style="line-height:1.7">태블릿에서는 학년·반·번호와 아픈 곳만 암호화해서 보내고, 이 PC가 받는 즉시 파이어베이스에서 지워요. 이름과 보건 기록은 올라가지 않아요.</div>
       ${USER && OWNER ? membersHtml() : ''}
       <div class="row">${FBST === 'ok' ? '' : '<button class="btn line" data-cloud="pcFbRetry">다시 연결</button>'}<button class="link small" style="color:var(--or-d)" data-cloud="pcFbForget">태블릿 연결 끊기</button></div>`
-    : `<div class="small muted" style="line-height:1.7">학생이 태블릿에서 직접 접수하게 하려면 파이어베이스를 하나 만들어 연결해요 (<a href="guide.html#pc" target="_blank" rel="noopener" style="color:var(--teal);font-weight:700">설치 안내</a>). <b>이름과 보건 기록은 올라가지 않아요.</b> 학년·반·번호와 아픈 곳만 암호화되어 잠깐 거쳐 가고, 이 PC가 받으면 바로 지워져요. 태블릿 없이 쓸 때는 보건일지 표의 '+ 학생 추가'로 적어요.</div>
-      <textarea id="pcCfg" rows="6" placeholder="const firebaseConfig = { … };" style="font-family:monospace;font-size:13px"></textarea>
-      <div class="row"><button class="btn" data-cloud="pcFbConnect">태블릿 연결하기</button></div>`}
+    : `<div class="small" style="line-height:1.8">아래 <b>학생 화면(태블릿) 연결</b>의 QR을 태블릿 카메라로 찍으면 끝이에요. 설치나 로그인이 필요 없어요.<br>상태: <span id="pcFbSt">${FB_TEXT[FBST] || ''}</span></div>
+      <div class="xs muted" style="line-height:1.7">태블릿에서는 학년·반·번호와 아픈 곳만 우리 학교 열쇠로 잠가서 똑똑일지 중계 서버로 보내고, 이 PC가 받는 즉시 지워요. 이름과 보건 기록은 보내지 않아요. 열쇠는 이 PC와 태블릿에만 있어서 중계 서버도 내용을 볼 수 없어요.</div>
+      <div class="row"><button class="btn line" data-cloud="relayNew">연결 열쇠 바꾸기</button>${FBST === 'ok' ? '' : '<button class="btn line" data-cloud="pcFbRetry">다시 연결</button>'}</div>
+      <details class="small"><summary style="cursor:pointer;color:var(--muted)">고급: 우리 학교 파이어베이스로 연결하기</summary>
+        <div class="stack" style="gap:8px;margin-top:8px"><div class="xs muted" style="line-height:1.7">중계 서버 대신 학교가 직접 만든 파이어베이스를 쓰려면 <code>firebaseConfig</code>를 붙여 넣어요 (<a href="guide.html#pc" target="_blank" rel="noopener" style="color:var(--teal);font-weight:700">설치 안내</a>). 대부분의 학교는 필요 없어요.</div>
+        <textarea id="pcCfg" rows="5" placeholder="const firebaseConfig = { … };" style="font-family:monospace;font-size:13px"></textarea>
+        <div class="row"><button class="btn ghost" data-cloud="pcFbConnect">학교 파이어베이스로 연결</button></div></div></details>`}
     </div>
     ${modeBtn('2인 배치 · 클라우드')}
   </section>`;
@@ -893,7 +980,7 @@ function pcCardHtml() {
 // visits 모음에서 q=1인 문서만 봐요 (2인 배치로 쓰던 기록 문서는 건드리지 않아요)
 function startPCQueue() {
   FBST = 'ok';
-  onSnapshot(query(collection(db, 'visits'), where('q', '==', 1)), (snap) => {
+  onSnapshot(qSource(), (snap) => {
     if (!snap.metadata.fromCache) FBST = 'ok';
     const docs = snap.docChanges().filter((c) => c.type !== 'removed').map((c) => c.doc);
     if (docs.length) queueWork(() => pickUp(docs));
@@ -907,7 +994,7 @@ async function pickUp(docs) {
   const today = KN.ymd(Date.now()); const del = [];
   for (const d of docs) {
     const m = d.data();
-    if (!m || m.q !== 1) continue;
+    if (!m || m.q !== 1 || !m.iv) continue;
     let e; try { e = JSON.parse(await decWith(KEYC, m.iv, m.d)); } catch (er) { continue; }
     if (KN.ymd(e.at || 0) === today) KN.addQueued(e); // 지난날 남은 접수는 받지 않고 지워요
     del.push(d.ref);
@@ -922,7 +1009,7 @@ function kioskDirty() { if (!PCT || FBST !== 'ok' || !KEYC || !KN.booted()) retu
 async function pubKiosk() {
   const json = JSON.stringify(KN.kioskInfo()); const h = hash(json);
   if (h === kLast) return;
-  try { const e = await enc(json); await setDoc(doc(db, 'parts', 'zz-kiosk'), { kq: true, iv: e.iv, d: e.d, u: serverTimestamp() }); kLast = h; }
+  try { const e = await enc(json); await setDoc(kRef(), { kq: true, iv: e.iv, d: e.d, u: serverTimestamp() }); kLast = h; }
   catch (er) { console.warn('[똑똑 태블릿 화면]', er.code || er); }
 }
 
@@ -930,25 +1017,59 @@ async function pubKiosk() {
 function startQK() {
   let got = false;
   msg('보건실 PC와 연결하는 중…');
-  onSnapshot(doc(db, 'parts', 'zz-kiosk'), async (snap) => {
+  onSnapshot(kRef(), async (snap) => {
     if (!snap.exists()) {
-      if (!got) gate('<h2 style="font-size:20px;margin:0">보건실 PC를 기다리는 중이에요</h2><p class="muted small" style="margin:0;line-height:1.7">보건실 PC에서 똑똑일지를 열고 태블릿 연결을 마치면 이 화면이 저절로 학생 화면으로 바뀌어요.</p>');
+      if (!got) gate('<h2 style="font-size:20px;margin:0">보건실 PC를 기다리는 중이에요</h2><p class="muted small" style="margin:0;line-height:1.7">보건실 PC에서 똑똑일지를 열면 이 화면이 저절로 학생 화면으로 바뀌어요. 오래 바뀌지 않으면 보건실 PC의 <b>설정 › 학생 화면(태블릿) 연결</b> QR을 다시 찍어 주세요.</p>');
       return;
     }
     const m = snap.data(); let info;
-    try { info = JSON.parse(await decWith(KEYC, m.iv, m.d)); } catch (e) { console.error('[똑똑] 학생 화면 정보를 풀지 못했어요'); return; }
+    try { info = JSON.parse(await decWith(KEYC, m.iv, m.d)); } catch (e) { if (!got) gate('<h2 style="font-size:20px;margin:0">연결 열쇠가 맞지 않아요</h2><p class="muted small" style="margin:0;line-height:1.7">보건실 PC의 <b>설정 › 학생 화면(태블릿) 연결</b> QR을 다시 찍어 주세요.</p>'); return; }
     got = true; KN.setKiosk(info);
     if (!KN.booted()) KN.boot();
-  }, listenErr);
+  }, RELAY ? (e) => { console.error('[똑똑 중계]', e); if (!got) offlineGate('보건실 PC와 연결하지 못했어요.'); } : listenErr);
 }
 window.CLOUD.qAdd = async (e) => {
   if (!KEYC || !db) throw new Error('연결 전');
   const x = await enc(JSON.stringify(e));
-  await setDoc(doc(db, 'visits', e.id), { q: 1, iv: x.iv, d: x.d, u: serverTimestamp() });
+  await setDoc(qRef(e.id), { q: 1, iv: x.iv, d: x.d, u: serverTimestamp() });
 };
 const cloudDirty = window.CLOUD.dirty;
 window.CLOUD.dirty = () => { if (PCT) pcDirty(); else if (!PQK) cloudDirty(); };
 window.CLOUD.mode = () => (PCT || PQK ? 'pc' : MODE);
+
+/* ---------- 1인 배치 태블릿 중계 (설치 없이 QR만) ---------- */
+const rnd64 = (n) => b64(crypto.getRandomValues(new Uint8Array(n))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unurl = (t) => t.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - t.length % 4) % 4);
+const qSource = () => RELAY ? collection(db, 'relay', RELAY.room, 'q') : query(collection(db, 'visits'), where('q', '==', 1));
+const qRef = (id) => RELAY ? doc(db, 'relay', RELAY.room, 'q', id) : doc(db, 'visits', id);
+const kRef = () => RELAY ? doc(db, 'relay', RELAY.room, 'k', 'info') : doc(db, 'parts', 'zz-kiosk');
+async function useRelay(r) {
+  RELAY = r;
+  KEYC = await crypto.subtle.importKey('raw', unb64(unurl(r.key)), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  db = getFirestore(initializeApp(RELAY_CFG, 'relay'));
+}
+async function startRelayPC() {
+  if (!fbApp) { FBST = 'off'; bootPC(); return; } // 인터넷이 없어도 기록은 그대로 써요
+  const S = KN.getS();
+  if (!S.relay || !S.relay.room) { S.relay = { room: rnd64(18), key: rnd64(32) }; pcDirty(); }
+  lsSet('knock.relay', JSON.stringify(S.relay)); // 이 PC에서 '학생 화면 ↗'으로 시험해 볼 수 있게
+  try { await useRelay(S.relay); } catch (e) { console.error('[똑똑 중계]', e); FBST = 'off'; bootPC(); return; }
+  startPCQueue();
+}
+async function startRelayQK() {
+  if (!fbApp) { offlineGate('인터넷에 연결되지 않았어요.'); return; }
+  let r; try { r = JSON.parse(lsGet('knock.relay')); } catch (e) {}
+  if (!r || !r.room) { showConnect(); return; }
+  try { await useRelay(r); } catch (e) { lsDel('knock.relay'); showConnect(); return; }
+  startQK();
+}
+async function newRelay() {
+  if (!(await KN.ask('태블릿 연결 열쇠를 바꿀까요?', '지금 연결된 태블릿은 더 이상 접수를 보낼 수 없어요. 바꾼 뒤 새 QR을 태블릿으로 다시 찍어 주세요. QR이 다른 사람에게 알려졌을 때 바꿔요.', '열쇠 바꾸기', true))) return;
+  try { if (RELAY && db) await deleteDoc(kRef()); } catch (e) {}
+  const S = KN.getS(); S.relay = { room: rnd64(18), key: rnd64(32) }; lsSet('knock.relay', JSON.stringify(S.relay));
+  pcDirty(); await flushFile(); location.reload();
+}
+window.CLOUD.relayFrag = () => (PCT && RELAY ? '@' + RELAY.room + '.' + RELAY.key : '');
 
 /* =====================================================================
    시작
@@ -956,5 +1077,6 @@ window.CLOUD.mode = () => (PCT || PQK ? 'pc' : MODE);
 if (DEMO) KN.boot();
 else if (!MODE) showChoose();
 else if (PCT) startPC();
+else if (PQK && lsGet('knock.relay') && !CFG) startRelayQK();
 else if (!CFG) showConnect();
 else fbStart();
