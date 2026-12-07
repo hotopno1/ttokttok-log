@@ -668,12 +668,11 @@ function kWhere() {
 function kDone() {
   const q = queue(); const v = S.visits.find((x) => x.id === K.lastVid); const st = v ? (student(v.sid) || v.snap) : null;
   const waitList = q.filter((x) => x.status === 'wait'); const pos = v ? waitList.findIndex((x) => x.id === v.id) + 1 : 0;
-  const inRoom = q.filter((x) => x.status === 'called').length;
   return kShell(`<main class="k-main">
   <section class="card" style="flex:1;min-width:0;padding:40px 44px;display:flex;flex-direction:column;gap:20px">
     <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#0F766E" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>
     <div><h1 style="font-size:46px;font-weight:900">접수되었어요</h1><div class="muted" style="font-size:22px;margin-top:6px">${st ? esc(`${st.grade}학년 ${st.cls}반 ${st.num}번`) : ''}</div></div>
-    <div class="tiles"><div class="tile"><div class="muted">접수 시각</div><div class="v">${v ? hm(v.at) : ''}</div></div><div class="tile" style="background:var(--teal-s);border-color:var(--teal-s)"><div style="color:var(--teal-d)">내 순서</div><div class="v" style="color:var(--teal-d)">${pos ? pos + '번째' : '-'}</div></div><div class="tile"><div class="muted">기다릴 시간</div><div class="v">약 ${Math.max(1, (pos - 1 + inRoom) * 5)}분</div></div></div>
+    <div class="tiles"><div class="tile"><div class="muted">접수 시각</div><div class="v">${v ? hm(v.at) : ''}</div></div><div class="tile" style="background:var(--teal-s);border-color:var(--teal-s)"><div style="color:var(--teal-d)">내 순서</div><div class="v" style="color:var(--teal-d)">${pos ? pos + '번째' : '-'}</div></div></div>
     <p style="margin:0;font-size:24px;line-height:1.55;font-weight:500">보건실 앞 의자에 앉아 기다려 주세요.<br>${KNO ? '번호가' : '이름이'} 불리면 문을 열고 들어오세요.</p>
     <div class="note or" style="margin-top:auto;font-size:18px">많이 아프거나 피가 많이 나면 기다리지 말고 바로 문을 두드려 주세요.</div>
   </section>
