@@ -613,9 +613,13 @@ function kWho() {
     <h2 style="font-size:20px">학년</h2>
     <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">${grades.map((g) => `<button class="kbtn ${K.grade === g ? 'on' : ''}" style="height:84px" aria-pressed="${K.grade === g}" data-act="kGrade" data-arg="${g}">${g}학년</button>`).join('')}</div>
   </section>
-  <section style="flex:5 1 380px" class="stack">
+  <section style="flex:5 1 300px" class="stack">
     <h2 style="font-size:20px">반</h2>
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:12px">${classes.length ? classes.map((c) => `<button class="kbtn ${K.cls === c ? 'on' : ''}" style="height:84px" aria-pressed="${K.cls === c}" data-act="kCls" data-arg="${c}">${c}반</button>`).join('') : '<div class="muted" style="grid-column:1/-1">학년을 먼저 눌러요</div>'}</div>
+    <div style="display:grid;grid-template-columns:${classes.length && classes.length <= 8 ? `repeat(${Math.max(4, classes.length)},minmax(0,1fr))` : 'repeat(auto-fill,minmax(84px,1fr))'};gap:12px">${classes.length ? classes.map((c) => `<button class="kbtn ${K.cls === c ? 'on' : ''}" style="height:84px" aria-pressed="${K.cls === c}" data-act="kCls" data-arg="${c}">${c}반</button>`).join('') : '<div class="muted" style="grid-column:1/-1">학년을 먼저 눌러요</div>'}</div>
+  </section>
+  <section style="flex:0 0 160px" class="stack">
+    <h2 style="font-size:20px">지금 대기</h2>
+    <div style="height:84px;border-radius:14px;background:var(--teal-s);border:2px solid var(--teal-l, #BFE0DA);display:flex;align-items:baseline;justify-content:center;gap:6px;padding-top:14px"><b style="font-size:44px;font-weight:900;color:var(--teal-d)">${queue().filter((v) => v.status === 'wait').length}</b><span style="font-size:22px;font-weight:700;color:var(--teal-d)">명</span></div>
   </section>
   </div>
   <section style="min-width:0" class="stack">
@@ -673,8 +677,8 @@ function kDone() {
     <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#0F766E" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>
     <div><h1 style="font-size:46px;font-weight:900">접수되었어요</h1><div class="muted" style="font-size:22px;margin-top:6px">${st ? esc(`${st.grade}학년 ${st.cls}반 ${st.num}번`) : ''}</div></div>
     <div class="tiles"><div class="tile"><div class="muted">접수 시각</div><div class="v">${v ? hm(v.at) : ''}</div></div><div class="tile" style="background:var(--teal-s);border-color:var(--teal-s)"><div style="color:var(--teal-d)">내 순서</div><div class="v" style="color:var(--teal-d)">${pos ? pos + '번째' : '-'}</div></div></div>
-    <p style="margin:0;font-size:24px;line-height:1.55;font-weight:500">보건실 앞 의자에 앉아 기다려 주세요.<br>${KNO ? '번호가' : '이름이'} 불리면 문을 열고 들어오세요.</p>
-    <div class="note or" style="margin-top:auto;font-size:18px">많이 아프거나 피가 많이 나면 기다리지 말고 바로 문을 두드려 주세요.</div>
+    <p style="margin:0;font-size:24px;line-height:1.55;font-weight:500">내 순서가 올 때까지 의자에 앉아 기다려 주세요.<br>${KNO ? '번호가' : '이름이'} 불리면 선생님께 와 주세요.</p>
+    <div class="note or" style="margin-top:auto;font-size:18px">많이 아프거나 피가 많이 나면 기다리지 말고 바로 선생님께 알려 주세요.</div>
   </section>
   <aside style="width:340px;flex-shrink:0" class="stack">
     <h2 style="font-size:20px">지금 순서</h2>
