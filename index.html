@@ -220,7 +220,7 @@ const VERSION = '0.10.0';
 const CREDITS = ['음악적 체육인 & 똑똑보건T'];
 const creditText = () => '만든 사람 ' + CREDITS.join(' · ');
 // 둘러보기 모드: 비밀번호를 만들기 전에 화면·기능을 시험해요. 클라우드에 올리지 않고 이 기기에만 따로 저장해요
-(() => { try { const q = new URLSearchParams(location.search); if (q.has('demo')) { localStorage.setItem('knock.demo', '1'); localStorage.setItem('knock.demo.auto', '1'); history.replaceState(null, '', location.pathname + (location.hash || '#teacher')); } } catch (e) {} })();
+(() => { try { const q = new URLSearchParams(location.search); if (q.has('demo')) { localStorage.setItem('knock.demo', '1'); localStorage.setItem('knock.demo.auto', '1'); if (!/^#kiosk/.test(location.hash)) sessionStorage.removeItem('knockKiosk'); history.replaceState(null, '', location.pathname + (location.hash || '#start')); } } catch (e) {} })();
 const DEMO = (() => { try { return localStorage.getItem('knock.demo') === '1'; } catch (e) { return false; } })();
 const KEY = DEMO ? 'knock.demo.v1' : 'knock.v1';
 // 저장 방식: 'cloud' = 2인 배치(클라우드) · 'pc' = 1인 배치(보건실 PC 폴더)
@@ -570,7 +570,7 @@ function vStart() {
   return `<div class="wrap" style="max-width:760px"><div class="stack" style="margin-top:30px">
   <div class="row">${SYMBOL(56)}<div><h1 style="font-size:30px;font-weight:900">똑똑!</h1><div class="muted b">${esc(S.school.name)} 보건실</div></div></div>
   <div class="tiles">
-    <a class="card" href="#config" data-act="toKioskCard" style="text-decoration:none;color:inherit"><div class="b" style="font-size:22px">학생 화면 연결</div><div class="muted small" style="margin-top:6px">보건실 앞 태블릿에서 QR을 찍거나 학교 코드를 넣어 열어요. 학생 화면에는 선생님 화면으로 가는 단추가 없어요.</div></a>
+${DEMO ? `<a class="card" href="#kiosk" style="text-decoration:none;color:inherit"><div class="b" style="font-size:22px">학생 화면</div><div class="muted small" style="margin-top:6px">태블릿에서 학생이 학년·반·이름과 아픈 곳을 눌러 접수하는 화면이에요. 왼쪽 위 로고를 3초 꾹 누르면 이 화면으로 돌아와요.</div></a>` : `    <a class="card" href="#config" data-act="toKioskCard" style="text-decoration:none;color:inherit"><div class="b" style="font-size:22px">학생 화면 연결</div><div class="muted small" style="margin-top:6px">보건실 앞 태블릿에서 QR을 찍거나 학교 코드를 넣어 열어요. 학생 화면에는 선생님 화면으로 가는 단추가 없어요.</div></a>`}
     <a class="card" href="#teacher" style="text-decoration:none;color:inherit"><div class="b" style="font-size:22px">선생님 화면</div><div class="muted small" style="margin-top:6px">대기열, 처치 기록, 약품, 통계, 설정</div></a>
   </div>
   <div class="muted xs">판 ${VERSION} · ${esc(creditText())}</div></div></div>`;
@@ -717,7 +717,7 @@ let holdTimer = null;
 document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#kLogo')) return; clearTimeout(holdTimer); holdTimer = setTimeout(kioskExit, 3000); });
 ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => document.addEventListener(ev, () => clearTimeout(holdTimer)));
 async function kioskExit() {
-  if (DEMO) { ss.del('knockKiosk'); go('teacher'); return; } // 둘러보기는 코드 없이 선생님 화면으로
+  if (DEMO) { ss.del('knockKiosk'); go('start'); return; } // 둘러보기는 코드 없이 처음 화면(학생·선생님 고르기)으로
   const usePin = !!S.settings.pin;
   const v = await ask('학생 화면 끝내기', usePin ? '선생님 화면 잠금 번호를 넣으면 이 창의 학생 화면을 끝내요.' : '학교 코드 6자리를 넣으면 이 창의 학생 화면을 끝내요.', '끝내기', false, { type: 'password', mode: 'numeric', ph: usePin ? '잠금 번호' : '학교 코드' });
   if (v === null) return;
