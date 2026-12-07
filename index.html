@@ -607,16 +607,20 @@ function kWho() {
   const classes = K.grade ? uniq(S.roster.filter((s) => s.grade === K.grade).map((s) => s.cls)).sort((a, b) => a - b) : [];
   const kids = K.grade && K.cls ? S.roster.filter((s) => s.grade === K.grade && s.cls === K.cls).sort((a, b) => a.num - b.num) : [];
   const st = student(K.sid);
-  return kShell(`<main class="k-main">
-  <section style="width:380px;flex-shrink:0" class="stack">
+  return kShell(`<main class="k-main" style="flex-direction:column;gap:22px">
+  <div style="display:flex;gap:32px;flex-wrap:wrap">
+  <section style="flex:3 1 300px" class="stack">
     <h2 style="font-size:20px">학년</h2>
     <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">${grades.map((g) => `<button class="kbtn ${K.grade === g ? 'on' : ''}" style="height:84px" aria-pressed="${K.grade === g}" data-act="kGrade" data-arg="${g}">${g}학년</button>`).join('')}</div>
-    <h2 style="font-size:20px;margin-top:10px">반</h2>
-    <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px">${classes.length ? classes.map((c) => `<button class="kbtn ${K.cls === c ? 'on' : ''}" style="height:84px" aria-pressed="${K.cls === c}" data-act="kCls" data-arg="${c}">${c}반</button>`).join('') : '<div class="muted" style="grid-column:1/-1">학년을 먼저 눌러요</div>'}</div>
   </section>
-  <section style="flex:1;min-width:0" class="stack">
+  <section style="flex:5 1 380px" class="stack">
+    <h2 style="font-size:20px">반</h2>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:12px">${classes.length ? classes.map((c) => `<button class="kbtn ${K.cls === c ? 'on' : ''}" style="height:84px" aria-pressed="${K.cls === c}" data-act="kCls" data-arg="${c}">${c}반</button>`).join('') : '<div class="muted" style="grid-column:1/-1">학년을 먼저 눌러요</div>'}</div>
+  </section>
+  </div>
+  <section style="min-width:0" class="stack">
     <h2 style="font-size:20px">${KNO ? '번호 <span class="muted" style="font-size:15px;font-weight:400">내 번호를 눌러요</span>' : '번호 · 이름 <span class="muted" style="font-size:15px;font-weight:400">내 이름을 찾아 눌러요</span>'}</h2>
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px">${kids.length ? kids.map((s) => `<button class="knum ${K.sid === s.id ? 'on' : ''}" aria-pressed="${K.sid === s.id}" data-act="kKid" data-arg="${s.id}"><b>${s.num}</b>${KNO ? '' : `<span>${esc(s.name)}</span>`}</button>`).join('') : `<div class="muted" style="grid-column:1/-1">학년과 반을 누르면 ${KNO ? '번호' : '이름'}가 나와요</div>`}</div>
+    <div style="display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:10px">${kids.length ? kids.map((s) => `<button class="knum ${K.sid === s.id ? 'on' : ''}" aria-pressed="${K.sid === s.id}" data-act="kKid" data-arg="${s.id}"><b>${s.num}</b>${KNO ? '' : `<span>${esc(s.name)}</span>`}</button>`).join('') : `<div class="muted" style="grid-column:1/-1">학년과 반을 누르면 ${KNO ? '번호' : '이름'}가 나와요</div>`}</div>
   </section></main>
   <footer style="margin:0 32px 14px;min-height:110px;background:#fff;border:1px solid var(--line);border-radius:20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;padding:16px 24px">
     <div><div class="muted">${st ? (KNO ? `${st.grade}학년 ${st.cls}반` : `${st.grade}학년 ${st.cls}반 ${st.num}번`) : `학년, 반, ${KNO ? '번호' : '이름'}를 차례로 눌러 주세요`}</div><div style="display:flex;align-items:baseline;gap:14px"><b style="font-size:38px;font-weight:900">${st ? (KNO ? st.num + '번' : esc(st.name)) : '—'}</b>${st ? `<span class="muted" style="font-size:18px">${KNO ? '번호가' : '이름이'} 맞으면 눌러 주세요</span>` : ''}</div></div>
