@@ -215,7 +215,7 @@ table.log .cell.vs{font-size:13px;color:var(--teal-d);font-weight:700}
 <div id="overlay"></div>
 <script>
 'use strict';
-const VERSION = '0.10.0';
+const VERSION = '0.11.0';
 // 만든 사람 (공동 작업) — 이어 만드는 선생님 이름을 이 목록에 더하면 첫 화면·설정 아래에 함께 보여요
 const CREDITS = ['음악적 체육인 & 똑똑보건T'];
 const creditText = () => '만든 사람 ' + CREDITS.join(' · ');
@@ -591,7 +591,9 @@ function activeCall() {
   const v = S.visits.find((x) => x.id === S.call.vid); if (!v) return null;
   return { v, st: student(v.sid) || v.snap };
 }
-const kName = (s) => (s && s.name) ? mask(s.name) : (s && s.num ? s.num + '번' : '');
+// 학생 화면(태블릿)에는 1인·2인 배치 모두 이름을 보여 주지 않아요 (학년·반·번호만)
+const KNO = true;
+const kName = (s) => (s && s.num ? s.num + '번' : '');
 function vKiosk() {
   const c = activeCall(); if (c) return kCall(c);
   if (!S.roster.length) return kShell(`<main class="k-main" style="align-items:center;justify-content:center"><div class="card" style="text-align:center;padding:50px"><h1 style="font-size:40px">준비 중이에요</h1><p class="muted" style="font-size:20px">선생님이 학생 명단을 넣으면 접수를 시작해요.</p></div></main>`);
@@ -613,11 +615,11 @@ function kWho() {
     <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px">${classes.length ? classes.map((c) => `<button class="kbtn ${K.cls === c ? 'on' : ''}" style="height:84px" aria-pressed="${K.cls === c}" data-act="kCls" data-arg="${c}">${c}반</button>`).join('') : '<div class="muted" style="grid-column:1/-1">학년을 먼저 눌러요</div>'}</div>
   </section>
   <section style="flex:1;min-width:0" class="stack">
-    <h2 style="font-size:20px">${QK ? '번호 <span class="muted" style="font-size:15px;font-weight:400">내 번호를 눌러요</span>' : '번호 · 이름 <span class="muted" style="font-size:15px;font-weight:400">내 이름을 찾아 눌러요</span>'}</h2>
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px">${kids.length ? kids.map((s) => `<button class="knum ${K.sid === s.id ? 'on' : ''}" aria-pressed="${K.sid === s.id}" data-act="kKid" data-arg="${s.id}"><b>${s.num}</b>${QK ? '' : `<span>${esc(s.name)}</span>`}</button>`).join('') : `<div class="muted" style="grid-column:1/-1">학년과 반을 누르면 ${QK ? '번호' : '이름'}가 나와요</div>`}</div>
+    <h2 style="font-size:20px">${KNO ? '번호 <span class="muted" style="font-size:15px;font-weight:400">내 번호를 눌러요</span>' : '번호 · 이름 <span class="muted" style="font-size:15px;font-weight:400">내 이름을 찾아 눌러요</span>'}</h2>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px">${kids.length ? kids.map((s) => `<button class="knum ${K.sid === s.id ? 'on' : ''}" aria-pressed="${K.sid === s.id}" data-act="kKid" data-arg="${s.id}"><b>${s.num}</b>${KNO ? '' : `<span>${esc(s.name)}</span>`}</button>`).join('') : `<div class="muted" style="grid-column:1/-1">학년과 반을 누르면 ${KNO ? '번호' : '이름'}가 나와요</div>`}</div>
   </section></main>
   <footer style="margin:0 32px 14px;min-height:110px;background:#fff;border:1px solid var(--line);border-radius:20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;padding:16px 24px">
-    <div><div class="muted">${st ? (QK ? `${st.grade}학년 ${st.cls}반` : `${st.grade}학년 ${st.cls}반 ${st.num}번`) : `학년, 반, ${QK ? '번호' : '이름'}를 차례로 눌러 주세요`}</div><div style="display:flex;align-items:baseline;gap:14px"><b style="font-size:38px;font-weight:900">${st ? (QK ? st.num + '번' : esc(st.name)) : '—'}</b>${st ? `<span class="muted" style="font-size:18px">${QK ? '번호가' : '이름이'} 맞으면 눌러 주세요</span>` : ''}</div></div>
+    <div><div class="muted">${st ? (KNO ? `${st.grade}학년 ${st.cls}반` : `${st.grade}학년 ${st.cls}반 ${st.num}번`) : `학년, 반, ${KNO ? '번호' : '이름'}를 차례로 눌러 주세요`}</div><div style="display:flex;align-items:baseline;gap:14px"><b style="font-size:38px;font-weight:900">${st ? (KNO ? st.num + '번' : esc(st.name)) : '—'}</b>${st ? `<span class="muted" style="font-size:18px">${KNO ? '번호가' : '이름이'} 맞으면 눌러 주세요</span>` : ''}</div></div>
     <div class="row"><button class="kbtn" style="height:70px;padding:0 26px;font-size:20px" data-act="kReset">다시 고르기</button><button class="btn" style="height:70px;width:250px;font-size:24px;border-radius:16px" data-act="kToWhere" ${st ? '' : 'disabled'}>네, 저예요</button></div>
   </footer>`, 1);
 }
@@ -656,7 +658,7 @@ function kWhere() {
     <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">${SINCE.map(([id, l]) => `<button class="kbtn ${K.since === id ? 'on' : ''}" style="height:54px;font-size:18px" aria-pressed="${K.since === id}" data-act="kSince" data-arg="${id}">${l}</button>`).join('')}</div>
     <div class="note t" style="margin-top:auto;color:var(--ink)"><b>고른 것</b> · ${esc(summary)}</div>
     <div class="row" style="flex-wrap:nowrap"><button class="kbtn" style="height:68px;padding:0 26px;font-size:20px" data-act="kBack">뒤로</button><button class="btn" style="flex:1;height:68px;font-size:24px;border-radius:16px" data-act="kSubmit" ${pickedSym.length ? '' : 'disabled'}>접수하기</button></div>
-    <div class="muted small">${st ? esc(`${st.grade}학년 ${st.cls}반 ${st.num}번 ${st.name}`) : ''}</div>
+    <div class="muted small">${st ? esc(`${st.grade}학년 ${st.cls}반 ${st.num}번`) : ''}</div>
   </section></main>`, 2);
 }
 function kDone() {
@@ -666,15 +668,15 @@ function kDone() {
   return kShell(`<main class="k-main">
   <section class="card" style="flex:1;min-width:0;padding:40px 44px;display:flex;flex-direction:column;gap:20px">
     <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#0F766E" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>
-    <div><h1 style="font-size:46px;font-weight:900">접수되었어요</h1><div class="muted" style="font-size:22px;margin-top:6px">${st ? esc(`${st.grade}학년 ${st.cls}반 ${st.num}번 ${st.name}`) : ''}</div></div>
+    <div><h1 style="font-size:46px;font-weight:900">접수되었어요</h1><div class="muted" style="font-size:22px;margin-top:6px">${st ? esc(`${st.grade}학년 ${st.cls}반 ${st.num}번`) : ''}</div></div>
     <div class="tiles"><div class="tile"><div class="muted">접수 시각</div><div class="v">${v ? hm(v.at) : ''}</div></div><div class="tile" style="background:var(--teal-s);border-color:var(--teal-s)"><div style="color:var(--teal-d)">내 순서</div><div class="v" style="color:var(--teal-d)">${pos ? pos + '번째' : '-'}</div></div><div class="tile"><div class="muted">기다릴 시간</div><div class="v">약 ${Math.max(1, (pos - 1 + inRoom) * 5)}분</div></div></div>
-    <p style="margin:0;font-size:24px;line-height:1.55;font-weight:500">보건실 앞 의자에 앉아 기다려 주세요.<br>${QK ? '번호가' : '이름이'} 불리면 문을 열고 들어오세요.</p>
+    <p style="margin:0;font-size:24px;line-height:1.55;font-weight:500">보건실 앞 의자에 앉아 기다려 주세요.<br>${KNO ? '번호가' : '이름이'} 불리면 문을 열고 들어오세요.</p>
     <div class="note or" style="margin-top:auto;font-size:18px">많이 아프거나 피가 많이 나면 기다리지 말고 바로 문을 두드려 주세요.</div>
   </section>
   <aside style="width:340px;flex-shrink:0" class="stack">
     <h2 style="font-size:20px">지금 순서</h2>
     ${q.map((x, i) => { const s2 = student(x.sid) || x.snap || {}; const me = v && x.id === v.id; return `<div class="card" style="padding:14px 18px;display:flex;justify-content:space-between;align-items:center;${me ? 'border:2px solid var(--teal)' : ''}"><div><div class="muted small">${s2.grade}학년 ${s2.cls}반</div><b style="font-size:22px">${esc(kName(s2))}</b></div><b class="small" style="color:${me ? 'var(--teal)' : 'var(--muted)'}">${x.status === 'called' ? '처치 받는 중' : (me ? '나 · ' : '') + (waitList.indexOf(x) + 1) + '번째'}</b></div>`; }).join('')}
-    <div class="muted small">${QK ? '이 화면에는 이름이 나오지 않아요.' : '바깥 화면에는 이름 가운데 글자를 가려서 보여 줘요.'}</div>
+    <div class="muted small">${KNO ? '이 화면에는 이름이 나오지 않아요.' : '바깥 화면에는 이름 가운데 글자를 가려서 보여 줘요.'}</div>
     <div style="margin-top:auto" class="stack"><div class="muted small">10초 뒤 첫 화면으로 돌아가요</div><button class="kbtn" style="height:62px;font-size:20px" data-act="kReset">처음으로</button></div>
   </aside></main>`, 3);
 }
@@ -695,7 +697,7 @@ function kAway(pr) {
   </aside></main>`);
 }
 function kCall(c) {
-  const st = c.st || {}; const name = !st.name ? st.num + '번' : S.settings.maskName ? mask(st.name) : st.name;
+  const st = c.st || {}; const name = st.num + '번';
   const next = queue().filter((x) => x.status === 'wait')[0]; const ns = next ? (student(next.sid) || next.snap) : null;
   const left = Math.max(0, Math.ceil((15000 - (now() - S.call.at)) / 1000));
   return `<div class="call"><div class="between" style="font-size:20px"><b class="row" style="gap:10px"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/></svg>딩동${K.sound ? '' : ' · 소리를 켜려면 화면 아래 \'소리 켜기\''}</b><span>${hm(now())}</span></div>
@@ -1221,7 +1223,6 @@ function vConfig() {
   <section class="card stack" style="flex:1 1 340px;min-width:0"><h2 style="font-size:19px">학교·화면</h2>
     <label class="f">학교 이름<input id="cfgName" type="text" value="${esc(S.school.name)}" data-bind-s="school.name"></label>
     <label class="f">처치자 이름 <span class="xs" style="font-weight:400">이 기기에서 기록하면 보건일지 '처치자' 칸에 들어가요 · 비우면 구글 계정 이름</span><input id="cfgMe" type="text" value="${esc((() => { try { return localStorage.getItem('knock.myName') || ''; } catch (e) { return ''; } })())}" placeholder="${esc(meName())}" data-myname="1"></label>
-    <label class="check small"><input type="checkbox" ${S.settings.maskName ? 'checked' : ''} data-act="cfgToggle" data-arg="maskName" style="width:18px;height:18px;accent-color:var(--teal)">학생 화면에서 부를 때도 이름 가운데 글자 가리기</label>
     <label class="check small"><input type="checkbox" ${S.settings.chime ? 'checked' : ''} data-act="cfgToggle" data-arg="chime" style="width:18px;height:18px;accent-color:var(--teal)">부를 때 딩동 소리 내기</label>
     <label class="f">선생님 화면 잠금 번호 <span class="xs" style="font-weight:400">학생 화면에서 '선생님'을 누를 때 물어봐요 · 비우면 잠그지 않아요</span><input id="cfgPin" type="password" inputmode="numeric" value="${esc(S.settings.pin)}" data-bind-s="settings.pin"></label>
   </section></div>
