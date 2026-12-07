@@ -508,7 +508,9 @@ function kioskGate() {
   if (route() !== 'kiosk') return true;
   ss.del('knockUnlocked');
   const code = h.startsWith('kiosk-') ? h.slice(6) : (ls.get('knockKioskCode') || '');
-  if (code && S.school.name && code === S.school.code) { ss.set('knockKiosk', '1'); ls.set('knockKioskCode', code); K.authed = true; }
+  if (S.school.name && (DEMO || (code && code === S.school.code))) { // 둘러보기는 학교 코드 없이 열어요
+    ss.set('knockKiosk', '1'); K.authed = true; if (!DEMO) ls.set('knockKioskCode', code); }
+  else if (false) { ss.set('knockKiosk', '1'); ls.set('knockKioskCode', code); K.authed = true; }
   else { K.authed = false; if (h.startsWith('kiosk-')) K.codeErr = '학교 코드가 맞지 않아요'; }
   return true;
 }
@@ -715,6 +717,7 @@ let holdTimer = null;
 document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#kLogo')) return; clearTimeout(holdTimer); holdTimer = setTimeout(kioskExit, 3000); });
 ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => document.addEventListener(ev, () => clearTimeout(holdTimer)));
 async function kioskExit() {
+  if (DEMO) { ss.del('knockKiosk'); go('teacher'); return; } // 둘러보기는 코드 없이 선생님 화면으로
   const usePin = !!S.settings.pin;
   const v = await ask('학생 화면 끝내기', usePin ? '선생님 화면 잠금 번호를 넣으면 이 창의 학생 화면을 끝내요.' : '학교 코드 6자리를 넣으면 이 창의 학생 화면을 끝내요.', '끝내기', false, { type: 'password', mode: 'numeric', ph: usePin ? '잠금 번호' : '학교 코드' });
   if (v === null) return;
