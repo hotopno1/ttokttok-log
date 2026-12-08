@@ -196,9 +196,10 @@ table.log .cell.vs{font-size:13px;color:var(--teal-d);font-weight:700}
   [data-tip-pos=left]:hover::after{left:auto;right:0;transform:none}
 }
 @media (max-width:900px){.k-main{flex-direction:column}.k-steps{display:none}}
-@media print{.noprint{display:none!important}body,html{background:#fff}.wrap{padding:0;max-width:none}.card{border:0;padding:0}}
+@media print{.printsheet+.printsheet{break-before:page}.noprint{display:none!important}body,html{background:#fff}.wrap{padding:0;max-width:none}.card{border:0;padding:0}}
 @page{size:A4 landscape;margin:12mm}
 .printsheet{background:#fff;color:#111}
+.printsheet+.printsheet{margin-top:18px}
 .printsheet table{width:100%;border-collapse:collapse;font-size:13px;line-height:1.4}
 .printsheet th,.printsheet td{border:1px solid #555;padding:6px 5px}
 .printsheet th{background:#EEF2F0}
@@ -400,6 +401,11 @@ function load() {
 let S = load() || blankState();
 if (!S.school.code) { S.school.code = newCode(); }
 function save() { if (PCMODE) { if (window.CLOUD) window.CLOUD.dirty(); return; } try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { STORAGE_OK = false; toast('이 브라우저에는 저장할 수 없어요. 창을 닫으면 사라져요'); } if (window.CLOUD) window.CLOUD.dirty(); }
+document.addEventListener('paste', (e) => {
+  if (!e.target || e.target.id !== 'spPaste') return;
+  e.preventDefault();
+  try { T.spImport = parseSpecial(pastedTable(e)); render(); } catch (er) { toast(er.message || '붙여 넣은 표를 읽지 못했어요'); }
+});
 window.addEventListener('storage', (e) => { if (!PCMODE && e.key === KEY && e.newValue) { S = Object.assign(blankState(), JSON.parse(e.newValue)); render(); } });
 
 /* ---------- 화면 상태 ---------- */
@@ -805,9 +811,10 @@ function vSpecial() {
     <label class="f">관리 방법<textarea id="spManage" rows="3" data-bind-sp="manage" placeholder="예: 흡입기 가방 앞주머니 지참, 발작 시 흡입기 사용 후 보호자 연락">${esc(P.manage)}</textarea></label>
     <div class="row"><button class="btn" data-act="spSave">${P.editId ? '고친 내용 저장' : '등록하기'}</button>${P.editId ? '<button class="link" data-act="spCancel">취소</button>' : ''}</div>
   </section>
-  <section class="card stack"><h2 style="font-size:19px">엑셀로 한 번에 등록 <span class="small muted" style="font-weight:400">학기 초 건강 조사 결과를 양식에 옮겨 올려요</span></h2>
-    <div class="small muted">양식 열: 학년 · 반 · 번호 · 이름 · 질환 · 치료 상태 · 관리 방법. 한 학생에게 질환이 여러 개면 줄을 나눠 적어도 돼요. 이미 등록된 학생의 같은 질환은 새 내용으로 바뀌어요.</div>
-    <div class="row"><button class="btn ghost" data-act="spTemplate">양식 내려받기</button><label class="btn" style="cursor:pointer">엑셀·CSV 올리기<input type="file" accept=".xlsx,.xls,.csv" data-act-change="spFile" style="display:none"></label></div>
+  <section class="card stack"><h2 style="font-size:19px">한글·엑셀로 한 번에 등록 <span class="small muted" style="font-weight:400">학기 초 건강 조사 결과를 표로 정리해 올려요</span></h2>
+    <div class="small muted" style="line-height:1.7">표 맨 윗줄 제목: 학년 · 반 · 번호 · 이름 · 질환 · 치료 상태 · 관리 방법. 이 제목만 있으면 학교에서 쓰던 한글 문서도 그대로 올릴 수 있어요. 한 학생에게 질환이 여러 개면 줄을 나눠 적어요. 이미 등록된 학생의 같은 질환은 새 내용으로 바뀌어요.</div>
+    <div class="row"><a class="btn ghost" href="special-template.docx" download="똑똑_요보호학생_양식.docx">한글용 양식</a><button class="btn ghost" data-act="spTemplate">엑셀 양식</button><label class="btn" style="cursor:pointer">한글·엑셀 파일 올리기<input type="file" accept=".hwp,.hwpx,.xlsx,.xls,.csv" data-act-change="spFile" style="display:none"></label></div>
+    <textarea id="spPaste" rows="2" placeholder="또는 한글 문서에서 표를 골라 복사(Ctrl+C)한 뒤, 여기를 누르고 붙여 넣기(Ctrl+V)" style="resize:none"></textarea>
     ${T.spImport ? `<div class="note t stack" style="color:var(--ink)"><b>${T.spImport.ok.length}건을 읽었어요 (학생 ${uniq(T.spImport.ok.map((r) => r.st.id)).length}명)${T.spImport.miss.length ? ` · 명단에서 찾지 못한 줄 ${T.spImport.miss.length}개` : ''}</b>
       ${T.spImport.ok.length ? `<div class="small" style="line-height:1.7">${T.spImport.ok.slice(0, 8).map((r) => `${clsText(r.st)} ${esc(r.st.name)} · ${esc(r.disease)}`).join('<br>')}${T.spImport.ok.length > 8 ? `<br>… 외 ${T.spImport.ok.length - 8}건` : ''}</div>` : ''}
       ${T.spImport.miss.length ? `<div class="small" style="color:var(--or-d);line-height:1.7"><b>찾지 못한 줄</b> (명렬표에 없는 학생이에요 · 학년·반·번호·이름을 확인해 주세요)<br>${T.spImport.miss.slice(0, 8).map((r) => esc(r)).join('<br>')}${T.spImport.miss.length > 8 ? `<br>… 외 ${T.spImport.miss.length - 8}줄` : ''}</div>` : ''}
@@ -1177,22 +1184,48 @@ function vStats() {
 }
 
 /* ---------- 기록부 출력 ---------- */
-function vPrint() {
-  const d = T.printDate;
-  const list = S.visits.filter((v) => v.status === 'done' && ymd(v.at) === d).sort((a, b) => a.at - b.at);
-  const dt = new Date(d + 'T00:00:00');
+const kday = (d) => { const dt = new Date(d + 'T00:00:00'); return `${dt.getFullYear()}년 ${dt.getMonth() + 1}월 ${dt.getDate()}일(${WD[dt.getDay()]})`; };
+const APPROVAL = '<table style="width:auto;text-align:center;font-size:13px"><tr><td rowspan="2" style="width:22px;line-height:1.3">결<br>재</td><td style="width:72px">보건교사</td><td style="width:72px">교감</td><td style="width:72px">교장</td></tr><tr><td style="height:46px"></td><td></td><td></td></tr></table>';
+// 기록부 한 장: list = 그 기간의 퇴실한 기록, withDate = 날짜 칸 넣기
+function printSheet(list, title, withDate, page) {
   const res = {}; list.forEach((v) => { res[v.result] = (res[v.result] || 0) + 1; });
-  return topbar('print') + `<main class="wrap" style="max-width:1200px"><div class="stack">
-  <div class="row noprint"><label class="row small" style="gap:6px"><span class="muted">날짜</span><input type="date" value="${esc(d)}" data-act-change="printDate"></label><label class="check small"><input type="checkbox" ${S.settings.approval ? 'checked' : ''} data-act="toggleApproval" style="width:18px;height:18px;accent-color:var(--teal)">결재칸 넣기</label><button class="btn" data-act="doPrint">인쇄하기</button><span class="xs muted">인쇄 창에서 'PDF로 저장'을 고르면 파일로도 남길 수 있어요</span></div>
-  <div class="card printsheet" style="padding:36px 40px">
-    <div class="between" style="align-items:flex-start"><div><h1 style="font-size:26px;font-weight:900">보건실 이용 기록부</h1><div style="margin-top:6px">${dt.getFullYear()}년 ${dt.getMonth() + 1}월 ${dt.getDate()}일(${WD[dt.getDay()]}) · ${esc(S.school.name)} 보건실</div></div>
-    ${S.settings.approval ? '<table style="width:auto;text-align:center;font-size:13px"><tr><td rowspan="2" style="width:22px;line-height:1.3">결<br>재</td><td style="width:72px">보건교사</td><td style="width:72px">교감</td><td style="width:72px">교장</td></tr><tr><td style="height:46px"></td><td></td><td></td></tr></table>' : ''}</div>
-    <table style="margin-top:18px"><thead><tr><th style="width:28px">순</th><th style="width:48px">접수</th><th style="width:84px;white-space:nowrap">학년-반-번</th><th style="width:60px">이름</th><th>부위 · 증상</th><th>처치 내용</th><th style="width:150px">투약</th><th style="width:104px">조치</th><th style="width:48px">퇴실</th><th style="width:60px">처치자</th></tr></thead><tbody>
-    ${list.length ? list.map((v, i) => { const s2 = v.snap || student(v.sid) || {}; return `<tr><td style="text-align:center">${i + 1}</td><td style="text-align:center">${hm(v.at)}</td><td style="text-align:center">${clsText(s2)}</td><td style="text-align:center">${esc(s2.name)}</td><td>${esc(whatText(v))}${v.obs ? `<div style="font-size:12px;margin-top:2px">관찰: ${esc(obsText(v.obs))}</div>` : ''}</td><td>${esc([careText(v), v.temp ? '체온 ' + v.temp + '℃' : '', vsText(v), (v.calls || []).map((c) => '보호자(' + c.rel + ') 통화 ' + hm(c.at)).join(', ')].filter(Boolean).join(', '))}</td><td>${esc(drugText(v) || '-')}</td><td>${esc(RESULT_LABEL[v.result] || '')}</td><td style="text-align:center">${v.doneAt ? hm(v.doneAt) : ''}</td><td style="text-align:center">${esc(v.by || '')}</td></tr>`; }).join('') : '<tr><td colspan="10" style="text-align:center;padding:20px">이날 기록이 없어요</td></tr>'}
+  const cols = withDate ? 11 : 10;
+  return `<div class="card printsheet" style="padding:36px 40px">
+    <div class="between" style="align-items:flex-start"><div><h1 style="font-size:26px;font-weight:900">보건실 이용 기록부</h1><div style="margin-top:6px">${title} · ${esc(S.school.name)} 보건실</div></div>
+    ${S.settings.approval ? APPROVAL : ''}</div>
+    <table style="margin-top:18px"><thead><tr><th style="width:28px">순</th>${withDate ? '<th style="width:58px">날짜</th>' : ''}<th style="width:48px">접수</th><th style="width:84px;white-space:nowrap">학년-반-번</th><th style="width:60px">이름</th><th>부위 · 증상</th><th>처치 내용</th><th style="width:150px">투약</th><th style="width:104px">조치</th><th style="width:48px">퇴실</th><th style="width:60px">처치자</th></tr></thead><tbody>
+    ${list.length ? list.map((v, i) => { const s2 = v.snap || student(v.sid) || {}; const dt = new Date(v.at); return `<tr><td style="text-align:center">${i + 1}</td>${withDate ? `<td style="text-align:center;white-space:nowrap">${dt.getMonth() + 1}.${dt.getDate()}.</td>` : ''}<td style="text-align:center">${hm(v.at)}</td><td style="text-align:center">${clsText(s2)}</td><td style="text-align:center">${esc(s2.name)}</td><td>${esc(whatText(v))}${v.obs ? `<div style="font-size:12px;margin-top:2px">관찰: ${esc(obsText(v.obs))}</div>` : ''}</td><td>${esc([careText(v), v.temp ? '체온 ' + v.temp + '℃' : '', vsText(v), (v.calls || []).map((c) => '보호자(' + c.rel + ') 통화 ' + hm(c.at)).join(', ')].filter(Boolean).join(', '))}</td><td>${esc(drugText(v) || '-')}</td><td>${esc(RESULT_LABEL[v.result] || '')}</td><td style="text-align:center">${v.doneAt ? hm(v.doneAt) : ''}</td><td style="text-align:center">${esc(v.by || '')}</td></tr>`; }).join('') : `<tr><td colspan="${cols}" style="text-align:center;padding:20px">${withDate ? '이 기간에' : '이날'} 기록이 없어요</td></tr>`}
     </tbody></table>
     <div style="margin-top:14px;font-size:14px">총 ${list.length}건${RESULTS.filter(([id]) => res[id]).map(([id, l]) => ` · ${l} ${res[id]}`).join('')} · 투약 ${list.filter((v) => (v.drugs || []).length).length}건</div>
-    <div class="between" style="margin-top:24px;font-size:12px;color:#444"><span>출력 ${kdate(now())} ${hm(now())} · 똑똑! 보건실 접수 도우미</span><span>1 / 1</span></div>
-  </div></div></main>`;
+    <div class="between" style="margin-top:24px;font-size:12px;color:#444"><span>출력 ${kdate(now())} ${hm(now())} · 똑똑! 보건실 접수 도우미</span><span>${page || ''}</span></div>
+  </div>`;
+}
+function vPrint() {
+  const mode = T.printMode || 'day';
+  let from = T.printFrom || T.printDate, to = T.printTo || T.printDate;
+  if (from > to) [from, to] = [to, from];
+  const done = (v) => v.status === 'done';
+  const seg = (id, label) => `<button class="btn ${mode === id ? '' : 'ghost'} sm" data-act="printMode" data-arg="${id}">${label}</button>`;
+  let body = '', info = '';
+  if (mode === 'day') {
+    const d = T.printDate;
+    body = printSheet(S.visits.filter((v) => done(v) && ymd(v.at) === d).sort((a, b) => a.at - b.at), kday(d), false);
+  } else {
+    const list = S.visits.filter((v) => done(v) && ymd(v.at) >= from && ymd(v.at) <= to).sort((a, b) => a.at - b.at);
+    const days = uniq(list.map((v) => ymd(v.at)));
+    info = `<span class="small muted">${days.length}일 · 총 ${list.length}건${T.printSplit !== false && days.length ? ` · 인쇄하면 ${days.length}장` : ''}</span>`;
+    if (T.printSplit !== false && days.length) body = days.map((d, i) => printSheet(list.filter((v) => ymd(v.at) === d), kday(d), false, `${i + 1} / ${days.length}`)).join('');
+    else body = printSheet(list, `${kday(from)} ~ ${kday(to)}`, true);
+  }
+  return topbar('print') + `<main class="wrap" style="max-width:1200px"><div class="stack">
+  <div class="row noprint" style="gap:10px;flex-wrap:wrap"><div class="row" style="gap:6px">${seg('day', '하루')}${seg('range', '기간')}</div>
+    ${mode === 'day' ? `<label class="row small" style="gap:6px"><span class="muted">날짜</span><input type="date" value="${esc(T.printDate)}" data-act-change="printDate"></label>`
+      : `<label class="row small" style="gap:6px"><span class="muted">시작</span><input type="date" value="${esc(from)}" data-act-change="printFrom"></label><label class="row small" style="gap:6px"><span class="muted">끝</span><input type="date" value="${esc(to)}" data-act-change="printTo"></label>
+      <div class="row" style="gap:4px"><button class="btn line sm" data-act="printQuick" data-arg="week">이번 주</button><button class="btn line sm" data-act="printQuick" data-arg="month">이번 달</button><button class="btn line sm" data-act="printQuick" data-arg="lastmonth">지난달</button></div>
+      <label class="check small"><input type="checkbox" ${T.printSplit !== false ? 'checked' : ''} data-act="printSplit" style="width:18px;height:18px;accent-color:var(--teal)">하루씩 한 장으로</label>`}
+    <label class="check small"><input type="checkbox" ${S.settings.approval ? 'checked' : ''} data-act="toggleApproval" style="width:18px;height:18px;accent-color:var(--teal)">결재칸 넣기</label><button class="btn" data-act="doPrint">인쇄하기</button>${info}<span class="xs muted">인쇄 창에서 'PDF로 저장'을 고르면 파일로도 남길 수 있어요</span></div>
+  ${body}
+  </div></main>`;
 }
 
 /* ---------- 설정 ---------- */
@@ -1302,7 +1335,140 @@ function qrSvg(text) {
 }
 
 /* ---------- 엑셀 ---------- */
+/* ---------- 한글 파일(.hwp · .hwpx)에서 표 읽기 ---------- */
+// .hwpx = 압축(zip) 안의 XML, .hwp = 한글 5.0 복합 문서. 둘 다 표만 꺼내서 [줄][칸] 글자로 돌려줘요.
+async function inflateRaw(u8) {
+  // 한글 파일은 압축 끝에 남는 바이트가 있어 크롬이 오류를 내요 → 풀린 데까지 모아서 써요
+  const reader = new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+  const parts = []; let n = 0;
+  try { for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); n += value.length; } }
+  catch (e) { if (!n) throw new Error('한글 파일의 내용을 풀지 못했어요. 한글에서 다시 저장한 뒤 올려 주세요.'); }
+  const out = new Uint8Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
+}
+function cfbFile(cfb, name) {
+  const want = name.toLowerCase();
+  const i = cfb.FullPaths.findIndex((p) => p.toLowerCase().replace(/^root entry\//, '').replace(/^\//, '') === want);
+  return i >= 0 ? cfb.FileIndex[i] : null;
+}
+function hwpxTables(cfb) {
+  const out = [];
+  const secs = cfb.FullPaths.map((p, i) => [p, i]).filter(([p]) => /contents\/section\d+\.xml$/i.test(p)).sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }));
+  for (const [, i] of secs) {
+    const xml = new TextDecoder().decode(cfb.FileIndex[i].content);
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    const tbls = [...doc.getElementsByTagName('*')].filter((e) => e.localName === 'tbl');
+    for (const t of tbls) {
+      const rows = [];
+      for (const tr of [...t.children].filter((e) => e.localName === 'tr')) {
+        const row = [];
+        for (const tc of [...tr.children].filter((e) => e.localName === 'tc')) {
+          const addr = [...tc.children].find((e) => e.localName === 'cellAddr');
+          const col = addr ? +addr.getAttribute('colAddr') : row.length;
+          const paras = [...tc.getElementsByTagName('*')].filter((e) => e.localName === 'p' && e.closest && true);
+          const txt = paras.length ? paras.map((p) => [...p.getElementsByTagName('*')].filter((e) => e.localName === 't' && nearestTbl(e) === t).map((e) => e.textContent).join('')).filter(Boolean).join(' ')
+            : [...tc.getElementsByTagName('*')].filter((e) => e.localName === 't').map((e) => e.textContent).join('');
+          row[col] = txt.trim();
+        }
+        rows.push(Array.from(row, (x) => x || ''));
+      }
+      out.push(rows);
+    }
+  }
+  return out;
+}
+function nearestTbl(e) { let n = e.parentNode; while (n && n.localName !== 'tbl') n = n.parentNode; return n; }
+
+const HT = { PARA_HEADER: 66, PARA_TEXT: 67, CTRL_HEADER: 71, LIST_HEADER: 72, TABLE: 77 };
+function hwpRecords(u8) {
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength); const recs = []; let o = 0;
+  while (o + 4 <= u8.length) {
+    const h = dv.getUint32(o, true); o += 4;
+    const tag = h & 0x3ff, level = (h >>> 10) & 0x3ff; let size = h >>> 20;
+    if (size === 0xfff) { size = dv.getUint32(o, true); o += 4; }
+    recs.push({ tag, level, size, p: u8.subarray(o, o + size) }); o += size;
+  }
+  return recs;
+}
+function paraText(p) {
+  let s = ''; const n = p.length >> 1;
+  for (let i = 0; i < n; i++) {
+    const c = p[i * 2] | (p[i * 2 + 1] << 8);
+    if (c < 32) {
+      if ([0, 10, 13].includes(c) || c >= 24) { if (c === 10) s += ' '; continue; }
+      if (c === 9) s += ' ';
+      i += 7; continue; // 확장·인라인 조판 부호는 8칸
+    }
+    s += String.fromCharCode(c);
+  }
+  return s;
+}
+function hwpBodyTables(u8) {
+  const recs = hwpRecords(u8); const out = [];
+  for (let i = 0; i < recs.length; i++) {
+    const r = recs[i];
+    if (r.tag !== HT.CTRL_HEADER || r.size < 4) continue;
+    const id = String.fromCharCode(r.p[3], r.p[2], r.p[1], r.p[0]);
+    if (id !== 'tbl ') continue;
+    const L = r.level; const cells = []; let cur = null;
+    for (let j = i + 1; j < recs.length && recs[j].level > L; j++) {
+      const x = recs[j];
+      if (x.tag === HT.LIST_HEADER && x.level === L + 1) {
+        const dv = new DataView(x.p.buffer, x.p.byteOffset, x.p.byteLength);
+        const off = (x.size === 30 ? 2 : 4) + 4;
+        if (x.size < off + 4) { cur = null; continue; }
+        cur = { col: dv.getUint16(off, true), row: dv.getUint16(off + 2, true), texts: [] }; cells.push(cur);
+      } else if (x.tag === HT.PARA_TEXT && cur && x.level === L + 2) {
+        const t = paraText(x.p).trim(); if (t) cur.texts.push(t);
+      }
+    }
+    if (!cells.length) continue;
+    const rows = [];
+    for (const c of cells) { (rows[c.row] = rows[c.row] || [])[c.col] = c.texts.join(' '); }
+    out.push(Array.from(rows, (row) => Array.from(row || [], (x) => x || '')));
+  }
+  return out;
+}
+async function hwpTables(buf, name) {
+  if (!window.XLSX || !XLSX.CFB) throw new Error('한글 파일을 읽는 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.');
+  const u8 = new Uint8Array(buf);
+  let cfb; try { cfb = XLSX.CFB.read(u8, { type: 'array' }); } catch (e) { throw new Error('한글 파일을 열지 못했어요. 한글에서 다시 저장한 뒤 올려 주세요.'); }
+  if (cfbFile(cfb, 'Contents/section0.xml')) return hwpxTables(cfb);
+  const head = cfbFile(cfb, 'FileHeader');
+  if (!head) throw new Error('한글 문서가 아닌 것 같아요.');
+  const flags = head.content[36] | (head.content[37] << 8);
+  if (flags & 2) throw new Error('암호가 걸린 한글 파일이에요. 암호를 풀고 저장한 뒤 올려 주세요.');
+  if (flags & 4) throw new Error('배포용 한글 문서는 읽을 수 없어요. 일반 문서로 저장한 뒤 올려 주세요.');
+  const out = [];
+  for (let k = 0; k < 200; k++) {
+    const f = cfbFile(cfb, 'BodyText/Section' + k); if (!f) break;
+    let data = new Uint8Array(f.content);
+    if (flags & 1) data = await inflateRaw(data);
+    out.push(...hwpBodyTables(data));
+  }
+  return out;
+}
+// 표가 여러 개면 '이름' 제목이 있는 표를 골라요 (없으면 가장 큰 표)
+function pickTable(tables) {
+  const has = (t, k) => t.some((r) => r.some((c) => String(c).replace(/\s/g, '').includes(k)));
+  const good = tables.filter((t) => has(t, '이름'));
+  const pick = good.find((t) => has(t, '질환') || has(t, '병명')) || good[0] || tables.slice().sort((a, b) => b.length - a.length)[0];
+  if (!pick) throw new Error('한글 파일에서 표를 찾지 못했어요. 학생 명단이 표로 되어 있는지 확인해 주세요.');
+  return pick;
+}
+// 한글·워드·웹에서 복사한 표 붙여넣기
+function pastedTable(e) {
+  const html = e.clipboardData.getData('text/html');
+  if (html && /<table/i.test(html)) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const tables = [...doc.querySelectorAll('table')].map((t) => [...t.querySelectorAll('tr')].map((tr) => [...tr.children].map((td) => td.textContent.replace(/\s+/g, ' ').trim())));
+    return pickTable(tables);
+  }
+  const text = e.clipboardData.getData('text/plain') || '';
+  return text.split(/\r?\n/).filter((l) => l.trim()).map((l) => l.split('\t').map((x) => x.trim()));
+}
 function readTable(file) {
+  if (/\.hwpx?$/i.test(file.name)) return file.arrayBuffer().then((b) => hwpTables(b, file.name)).then(pickTable);
   return new Promise((res, rej) => {
     const r = new FileReader();
     const isCsv = /\.csv$/i.test(file.name);
@@ -1514,7 +1680,14 @@ const A = {
   logShift: (n) => { const t = new Date(logDay() + 'T12:00:00'); t.setDate(t.getDate() + Number(n)); A.logDate(ymd(t.getTime())); },
   logToday: () => A.logDate(ymd(now())),
   calMove: (n) => { const [y, m] = (T.calM || logDay().slice(0, 7)).split('-').map(Number); const t = new Date(y, m - 1 + Number(n), 1); T.calM = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}`; render(); },
-  printDay: () => { T.printDate = logDay(); go('print'); },
+  printDay: () => { T.printDate = logDay(); T.printMode = 'day'; go('print'); },
+  printMode: (m) => { T.printMode = m; if (m === 'range' && !T.printFrom) { const d = new Date(T.printDate + 'T00:00:00'); T.printFrom = ymd(new Date(d.getFullYear(), d.getMonth(), 1).getTime()); T.printTo = T.printDate; } render(); },
+  printSplit: () => { T.printSplit = T.printSplit === false; render(); },
+  printQuick: (k) => { const t = new Date(); const D = (y, m, d) => ymd(new Date(y, m, d).getTime());
+    if (k === 'week') { const w = (t.getDay() + 6) % 7; T.printFrom = D(t.getFullYear(), t.getMonth(), t.getDate() - w); T.printTo = D(t.getFullYear(), t.getMonth(), t.getDate() - w + 6); }
+    if (k === 'month') { T.printFrom = D(t.getFullYear(), t.getMonth(), 1); T.printTo = D(t.getFullYear(), t.getMonth() + 1, 0); }
+    if (k === 'lastmonth') { T.printFrom = D(t.getFullYear(), t.getMonth() - 1, 1); T.printTo = D(t.getFullYear(), t.getMonth(), 0); }
+    render(); },
   slip: (vid) => { const v = S.visits.find((x) => x.id === vid); if (!v) return; if (!v.doneAt) { const d = new Date(v.at); const n = new Date(); d.setHours(n.getHours(), n.getMinutes(), 0, 0); v.doneAt = ymd(v.at) === ymd(now()) ? now() : d.getTime(); save(); render(); } printSlip(v); },
   // 요보호
   spPick: (d) => { T.sp.disease = T.sp.disease ? (T.sp.disease.split(',').map((x) => x.trim()).includes(d) ? T.sp.disease : T.sp.disease + ', ' + d) : d; render(); },
@@ -1673,6 +1846,8 @@ const CH = {
   statYear: (el) => { T.statYear = Number(el.value); T.statMonth = null; render(); },
   statGrade: (el) => { T.statGrade = el.value; render(); },
   printDate: (el) => { T.printDate = el.value || ymd(now()); render(); },
+  printFrom: (el) => { T.printFrom = el.value || ymd(now()); render(); },
+  printTo: (el) => { T.printTo = el.value || ymd(now()); render(); },
   symCat: (el) => { S.symCat[el.dataset.arg] = el.value; save(); },
   spSet: (el) => { const k = el.dataset.arg; T.sp[k] = el.value; if (k === 'grade') { T.sp.cls = ''; T.sp.sid = ''; } if (k === 'cls') T.sp.sid = ''; render(); },
   setLow: (el) => { S.settings.lowQty = Number(el.value); save(); render(); },
